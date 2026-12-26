@@ -1,5 +1,5 @@
 # the tree
-the tree 엔진용 monaco editor 플러그인
+the tree 엔진용 [monaco editor 플러그인](https://github.com/wjdgustn/thetree-monaco) 기반 the seed의 신버전 에디터 디자인을 모방한 에디터
 
 ## 설치 가이드
 1. the tree Frontend 디렉토리에 plugins/editor 폴더를 생성합니다.
@@ -12,3 +12,6 @@ the tree 엔진용 monaco editor 플러그인
     npm i
    ```
 1. 스킨을 빌드하면 monaco editor가 포함됩니다.
+
+# 비고
+개인 자원 이슈로 분할 보기 기능은 미적용
