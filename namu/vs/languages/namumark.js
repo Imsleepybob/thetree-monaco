@@ -15,6 +15,85 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+export const HEADING_REGEX = /^(={1,6})(#?)(\s.+)(#?)(\1)(\s*)$/
+export const COMMENT_LINE_REGEX = /^\s*##/
+
+/* A full-line heading (문단) such as '== 개요 =='. Comment lines are excluded. */
+export function isParagraphLine(line) {
+    if(typeof line !== 'string') return false
+    if(COMMENT_LINE_REGEX.test(line)) return false
+    return HEADING_REGEX.test(line)
+}
+
+export function headingLevel(line) {
+    if(!isParagraphLine(line)) return 0
+    return HEADING_REGEX.exec(line)[1].length
+}
+
+function getModelLines(model) {
+    if(Array.isArray(model)) return model
+    if(typeof model === 'string') return model.split('\n')
+    if(model && typeof model.getLineCount === 'function' && typeof model.getLineContent === 'function') {
+        const lines = []
+        const count = model.getLineCount()
+        for(let lineNumber = 1; lineNumber <= count; lineNumber++) lines.push(model.getLineContent(lineNumber))
+        return lines
+    }
+    return []
+}
+
+/*
+ * Folding ranges for namumark.
+ * Rule 1: headings (={1,6}) use a level stack. A heading closes every open heading of the same or lower level at line - 1.
+ * Rule 2: {{{ / }}} tokens track block depth; only top level blocks (depth 0 -> 1 -> 0) become ranges.
+ * Comment lines (##) are skipped. Unclosed {{{ blocks and blocks that start and end on the same line are excluded.
+ */
+export function computeFoldingRanges(model, maxRanges = 5000) {
+    const lines = getModelLines(model)
+    const ranges = []
+    const stack = []
+    let blockDepth = 0
+    let blockStart = 0
+    const blockToken = /\{\{\{|\}\}\}/g
+    for(let index = 0; index < lines.length; index++) {
+        const lineNumber = index + 1
+        const line = lines[index]
+        if(COMMENT_LINE_REGEX.test(line)) continue
+        const heading = HEADING_REGEX.exec(line)
+        if(heading) {
+            const level = heading[1].length
+            while(stack.length && stack[stack.length - 1].level >= level) {
+                const top = stack.pop()
+                const end = lineNumber - 1
+                if(end > top.line) ranges.push({start: top.line, end: end})
+            }
+            stack.push({level: level, line: lineNumber})
+        }
+        blockToken.lastIndex = 0
+        let token
+        while((token = blockToken.exec(line)) !== null) {
+            if(token[0] === '{{{') {
+                blockDepth++
+                if(blockDepth === 1) blockStart = lineNumber
+            } else if(blockDepth > 0) {
+                blockDepth--
+                if(blockDepth === 0 && lineNumber > blockStart) {
+                    ranges.push({start: blockStart, end: lineNumber})
+                }
+            }
+        }
+    }
+    const lastLine = Math.max(lines.length, 1)
+    while(stack.length) {
+        const top = stack.pop()
+        if(lastLine > top.line) ranges.push({start: top.line, end: lastLine})
+    }
+    ranges.sort((a, b) => a.start - b.start || a.end - b.end)
+    return ranges.slice(0, maxRanges)
+}
+
+const foldingProviderMonacos = new WeakSet()
+
 export default function(monaco) {
     monaco.languages.register({
         id: 'namumark',
@@ -313,4 +392,14 @@ export default function(monaco) {
             ]
         }
     });
+    if(monaco && monaco.languages && !foldingProviderMonacos.has(monaco)) {
+        foldingProviderMonacos.add(monaco)
+        if(typeof monaco.languages.registerFoldingRangeProvider === 'function') {
+            monaco.languages.registerFoldingRangeProvider('namumark', {
+                provideFoldingRanges: function(model) {
+                    return computeFoldingRanges(model)
+                }
+            })
+        }
+    }
 }
