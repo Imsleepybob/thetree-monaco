@@ -159,8 +159,12 @@ export default {
       this.monaco.editor.setTheme(newValue)
     }
   },
+  created() {
+    this._unmounted = false
+  },
   async mounted() {
     const monaco = await import('monaco-editor')
+    if(this._unmounted) return
 
     namumarkRegister(monaco)
 
@@ -175,6 +179,7 @@ export default {
       language: 'namumark',
       automaticLayout: true,
       wordWrap: true,
+      renderWhitespace: 'none',
       fontFamily: 'D2Coding, Consolas, "나눔고딕코딩", "Courier New", monospace',
       value: this.$store.state.viewData.content,
       minimap: {
@@ -182,6 +187,11 @@ export default {
       },
       theme: this.theme
     }))
+    this._ownsModel = true
+    if(this._unmounted) {
+      this.disposeEditor()
+      return
+    }
 
     this.quickaccess = new QuickAccess(this.editor, this.monaco)
 
@@ -222,14 +232,28 @@ export default {
     ]
   },
   beforeUnmount() {
+    this._unmounted = true
     clearTimeout(this.statsTimer)
     this.statsTimer = null
     this.setFullscreen(false)
-    for(const disposable of [...(this.shortcutDisposables ?? []), ...(this.contentDisposables ?? [])]) {
-      disposable?.dispose?.()
-    }
+    this.disposeEditor()
   },
   methods: {
+    disposeEditor() {
+      for(const disposable of [...(this.shortcutDisposables ?? []), ...(this.contentDisposables ?? [])]) {
+        disposable?.dispose?.()
+      }
+      this.shortcutDisposables = []
+      this.contentDisposables = []
+
+      const editor = this.editor
+      this.editor = null
+      if(!editor) return
+      const model = editor.getModel?.()
+      editor.dispose?.()
+      if(this._ownsModel && model && !model.isDisposed?.()) model.dispose?.()
+      this._ownsModel = false
+    },
     getValue() {
       return this.editor.getValue()
     },
@@ -256,8 +280,23 @@ export default {
       }
       this.$nextTick?.(() => this.editor?.layout?.())
     },
+    hasOpenEditorWidget() {
+      const root = this.$refs.div
+      if(!root?.querySelector) return false
+      return Boolean(
+        root.querySelector('.find-widget.visible')
+        || root.querySelector('.suggest-widget.visible')
+        || root.querySelector('.suggest-details.visible')
+        || root.querySelector('.parameter-hints-widget.visible')
+        || root.querySelector('.rename-box.visible')
+        || root.querySelector('[aria-expanded="true"]')
+      )
+    },
     onFullscreenKeydown(event) {
-      if(event.key === 'Escape') this.setFullscreen(false)
+      if(event.key !== 'Escape') return
+      if(event.defaultPrevented || event.isComposing) return
+      if(this.hasOpenEditorWidget()) return
+      this.setFullscreen(false)
     }
   }
 }
