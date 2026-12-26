@@ -1,7 +1,12 @@
 <template>
   <div class="thetree-monaco" :class="{ fullscreen, dark: isDark }" @click="onRootClick">
     <div class="toolbar" role="toolbar" aria-label="편집 도구">
-      <div v-for="(group, groupIndex) in toolbarGroups" :key="groupIndex" class="toolbar-group">
+      <div
+        v-for="(group, groupIndex) in toolbarGroups"
+        :key="groupIndex"
+        class="toolbar-group"
+        :class="{ 'toolbar-group-last': groupIndex === toolbarGroups.length - 1 }"
+      >
         <template v-for="button in group" :key="button.name">
           <div v-if="button.menu" class="dropdown">
             <button
@@ -524,7 +529,7 @@ export default {
     },
     saveDraftNow() {
       if(!this.editor) return
-      this.persistDraft(this.editor.getValue(), false)
+      this.persistDraft(this.editor.getValue(), this._submitIntent)
     },
     scheduleDraftSave() {
       clearTimeout(this.draftTimer)
@@ -684,12 +689,12 @@ export default {
   background: #5c5c5c;
 }
 
-.thetree-monaco .toolbar-group:not(.toolbar-group-right):last-child {
+.thetree-monaco .toolbar-group-last {
   margin: 0;
   padding: 0;
 }
 
-.thetree-monaco .toolbar-group:not(.toolbar-group-right):last-child::before {
+.thetree-monaco .toolbar-group-last::before {
   display: none;
 }
 

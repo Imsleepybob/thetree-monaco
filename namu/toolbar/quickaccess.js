@@ -49,8 +49,13 @@ function offsetToPosition(starts, text, offset) {
 }
 
 function selectionBounds(selection, starts) {
+    /*
+     * Monaco Selection extends Range: startLineNumber/startColumn/endLineNumber/endColumn are
+     * normalized regardless of drag direction. selectionStartLineNumber/Column is the raw anchor,
+     * which is after the cursor for a backward selection (drag bottom to top, Shift+ArrowUp).
+     */
     return {
-        start: positionToOffset(starts, selection.selectionStartLineNumber, selection.selectionStartColumn),
+        start: positionToOffset(starts, selection.startLineNumber, selection.startColumn),
         end: positionToOffset(starts, selection.endLineNumber, selection.endColumn)
     };
 }
@@ -202,9 +207,9 @@ export function QuickAccess(TargetEditor, monaco) {
                 let covered = new Set();
                 let edits = [];
                 for(let selection of selections) {
-                    let startLine = selection.selectionStartLineNumber;
+                    let startLine = selection.startLineNumber;
                     let endLine = selection.endLineNumber;
-                    let collapsed = selection.selectionStartLineNumber === selection.endLineNumber && selection.selectionStartColumn === selection.endColumn;
+                    let collapsed = selection.startLineNumber === selection.endLineNumber && selection.startColumn === selection.endColumn;
                     if(!collapsed && endLine > startLine && selection.endColumn === 1) endLine--;
                     for(let line = startLine; line <= endLine; line++) {
                         if(covered.has(line)) continue;
@@ -233,7 +238,11 @@ export function QuickAccess(TargetEditor, monaco) {
                 break;
             }
             case 'lineWrap': {
-                /* Wraps the first and last lines of each selection, or every line when eachLine is set */
+                /*
+                 * Wraps the whole first through last lines of each selection (P1_SPEC 4.1: a partial-line
+                 * selection expands to its line boundaries so a namumark #! block starts at column 1),
+                 * or every line when eachLine is set.
+                 */
                 let open = String(describer.open ?? '');
                 let close = String(describer.close ?? '');
                 let eachLine = Boolean(describer.eachLine);
@@ -246,7 +255,7 @@ export function QuickAccess(TargetEditor, monaco) {
                         let from = offsetToPosition(starts, text, range.start);
                         let to = offsetToPosition(starts, text, range.end);
                         let lastLine = to.lineNumber;
-                        if(to.column === 1 && to.lineNumber > from.lineNumber) lastLine--;
+                        if(range.end > range.start && to.column === 1 && lastLine > from.lineNumber) lastLine--;
                         for(let line = from.lineNumber; line <= lastLine; line++) {
                             if(covered.has(line)) continue;
                             covered.add(line);
@@ -263,28 +272,61 @@ export function QuickAccess(TargetEditor, monaco) {
                     }));
                     commit(text, edits, selectionOffsets);
                 } else {
-                    let collapsedEdits = [];
-                    for(let index = 0; index < bounds.length; index++) {
-                        let range = bounds[index];
+                    let ranges = bounds.map(range => {
+                        let from = offsetToPosition(starts, text, range.start);
+                        let to = offsetToPosition(starts, text, range.end);
+                        let lastLine = to.lineNumber;
+                        if(range.end > range.start && to.column === 1 && lastLine > from.lineNumber) lastLine--;
+                        return {
+                            start: starts[from.lineNumber - 1],
+                            end: lastLine < starts.length ? starts[lastLine] - 1 : text.length,
+                            original: range
+                        };
+                    });
+                    /* Merge line ranges that overlap so each line block is opened once */
+                    let merged = [];
+                    for(let range of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
+                        let last = merged[merged.length - 1];
+                        if(last && range.start <= last.end) {
+                            last.end = Math.max(last.end, range.end);
+                        } else {
+                            merged.push({start: range.start, end: range.end});
+                        }
+                    }
+                    for(let range of merged) {
                         if(range.start === range.end) {
-                            let edit = {start: range.start, end: range.start, text: open + close, owner: index};
-                            edits.push(edit);
-                            collapsedEdits.push(edit);
+                            edits.push({start: range.start, end: range.start, text: open + close});
                         } else {
                             edits.push({start: range.start, end: range.start, text: open});
                             edits.push({start: range.end, end: range.end, text: close});
                         }
                     }
                     let prepared = applyEditsToText(text, edits).prepared;
-                    let selectionOffsets = bounds.map((range, index) => {
-                        if(range.start === range.end) {
-                            let own = prepared.find(item => item.owner === index);
-                            let cursor = own.finalStart + open.length;
+                    let selectionOffsets = ranges.map(range => {
+                        let original = range.original;
+                        let clamp = offset => Math.max(range.start, Math.min(range.end, offset));
+                        if(original.start === original.end) {
+                            let offset = clamp(original.start);
+                            let cursor;
+                            if(range.start === range.end) {
+                                let empty = prepared.find(item => item.start === range.start && item.end === range.start && item.text === open + close);
+                                cursor = empty ? empty.finalStart + open.length : mapOffset(range.start, prepared, 'right');
+                            } else if(offset <= range.start) {
+                                cursor = mapOffset(range.start, prepared, 'right');
+                            } else if(offset >= range.end) {
+                                cursor = mapOffset(range.end, prepared, 'left');
+                            } else {
+                                cursor = mapOffset(offset, prepared, 'right');
+                            }
                             return {start: cursor, end: cursor};
                         }
+                        let startOffset = clamp(original.start);
+                        let endOffset = clamp(original.end);
                         return {
-                            start: mapOffset(range.start, prepared, 'right'),
-                            end: mapOffset(range.end, prepared, 'left')
+                            start: startOffset === endOffset
+                                ? mapOffset(startOffset, prepared, 'left')
+                                : mapOffset(startOffset, prepared, 'right'),
+                            end: mapOffset(endOffset, prepared, 'left')
                         };
                     });
                     commit(text, edits, selectionOffsets);
