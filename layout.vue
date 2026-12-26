@@ -214,6 +214,7 @@ export default {
     this._formSubmit = null
     this._pageHide = null
     this._visibilityChange = null
+    this._fullscreenRequest = null
     this._documentKeydown = null
   },
   async mounted() {
@@ -475,6 +476,12 @@ export default {
       if(typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         this._pageHide = () => this.saveDraftNow()
         window.addEventListener('pagehide', this._pageHide)
+        this._fullscreenRequest = event => {
+          const detail = event?.detail || {}
+          if(detail.toggle) this.toggleFullscreen()
+          else if(typeof detail.fullscreen === 'boolean') this.setFullscreen(detail.fullscreen)
+        }
+        window.addEventListener('thetree-monaco:fullscreen-request', this._fullscreenRequest)
       }
     },
     unbindDocumentEvents() {
@@ -484,10 +491,12 @@ export default {
       }
       if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         if(this._pageHide) window.removeEventListener('pagehide', this._pageHide)
+        if(this._fullscreenRequest) window.removeEventListener('thetree-monaco:fullscreen-request', this._fullscreenRequest)
       }
       this._documentKeydown = null
       this._visibilityChange = null
       this._pageHide = null
+      this._fullscreenRequest = null
     },
     getDraftPath() {
       return typeof location !== 'undefined' && location ? location.pathname : ''
@@ -592,6 +601,9 @@ export default {
       if(typeof document !== 'undefined') {
         if(value) document.addEventListener('keydown', this.onFullscreenKeydown, true)
         else document.removeEventListener('keydown', this.onFullscreenKeydown, true)
+      }
+      if(typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('thetree-monaco:fullscreen-change', { detail: { fullscreen: value } }))
       }
       this.$nextTick?.(() => this.editor?.layout?.())
     },
