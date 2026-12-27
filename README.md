@@ -13,7 +13,7 @@ the tree 엔진용 [monaco editor 플러그인](https://github.com/wjdgustn/thet
    ```
 1. 스킨을 빌드하면 monaco editor가 포함됩니다.
 
-# 비고
+## 비고
 분할 보기는 기본적으로 활성화되어 있습니다. 비활성화하려면 프런트엔드 `.env.production.local`에 아래 설정을 추가하고 다시 빌드하면 됩니다.
 ```env
 VITE_MONACO_SPLIT_PREVIEW=false
