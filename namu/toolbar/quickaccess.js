@@ -131,6 +131,7 @@ export function QuickAccess(TargetEditor, monaco) {
         });
         let result = applyEditsToText(text, edits);
         let finalStarts = lineStarts(result.finalText);
+        TargetEditor.pushUndoStop();
         TargetEditor.executeEdits('quickaccess', operations);
         let selections = selectionOffsets.map(selection => {
             let from = offsetToPosition(finalStarts, result.finalText, selection.start);
@@ -138,6 +139,7 @@ export function QuickAccess(TargetEditor, monaco) {
             return new monaco.Selection(from.lineNumber, from.column, to.lineNumber, to.column);
         });
         TargetEditor.setSelections(selections);
+        TargetEditor.pushUndoStop();
     };
 
     let execute = function(describer) {
@@ -152,39 +154,38 @@ export function QuickAccess(TargetEditor, monaco) {
 
         switch(type) {
             case 'bracket': {
-                /* Wraps each selection with open and close, and keeps the selection on the text */
-                let bracket = normalizeBracket(describer.bracket);
-                let bounds = selections.map(selection => selectionBounds(selection, starts))
-                    .sort((a, b) => a.start - b.start || a.end - b.end);
-                let edits = bounds.map(range => ({
-                    start: range.start,
-                    end: range.end,
-                    text: bracket.open + text.slice(range.start, range.end) + bracket.close
-                }));
-                let prepared = applyEditsToText(text, edits).prepared;
-                let selectionOffsets = bounds.map((range, index) => {
-                    let start = prepared[index].finalStart + bracket.open.length;
+                // 선택된 서식은 다시 누르면 해제하고, 빈 선택에는 편집할 내용을 표시합니다.
+                const {open, close} = normalizeBracket(describer.bracket);
+                const newline = TargetEditor.getModel().getEOL();
+                const begin = open.replace(/\r?\n/g, newline);
+                const end = close.replace(/\r?\n/g, newline);
+                const edits = selections.map(selection => {
+                    const range = selectionBounds(selection, starts);
+                    const value = text.slice(range.start, range.end);
+                    const wrapped = value.length >= begin.length + end.length
+                        && value.startsWith(begin) && value.endsWith(end);
+                    const content = value || (describer.placeholder ?? '내용');
                     return {
-                        start: start,
-                        end: start + (range.end - range.start)
+                        ...range,
+                        text: wrapped ? value.slice(begin.length, value.length - end.length) : begin + content + end,
+                        selectOffset: value ? 0 : begin.length,
+                        selectLength: value ? null : content.length
                     };
                 });
-                commit(text, edits, selectionOffsets);
+                const {prepared} = applyEditsToText(text, edits);
+                commit(text, edits, prepared.map(edit => {
+                    const start = edit.finalStart + edit.selectOffset;
+                    return {start, end: start + (edit.selectLength ?? edit.text.length)};
+                }));
                 break;
             }
             case 'insert': {
-                /*
-                 * Inserts text at each selection (replacing the selection when there is one).
-                 * cursorOffset is measured from the end of the inserted text and is zero or negative.
-                 * Example: text '[youtube()]' with cursorOffset -2 places the caret between '(' and ')'.
-                 * Default 0 puts the caret at the end of the inserted text.
-                 */
                 let inserted = String(describer.text ?? '');
                 let cursorOffset = Math.min(0, Number(describer.cursorOffset) || 0);
                 let bounds = selections.map(selection => selectionBounds(selection, starts))
                     .sort((a, b) => a.start - b.start || a.end - b.end);
                 let edits = bounds.map(range => ({
-                    start: range.start,
+                    start: describer.append ? range.end : range.start,
                     end: range.end,
                     text: inserted
                 }));
@@ -203,7 +204,7 @@ export function QuickAccess(TargetEditor, monaco) {
                 /* Toggles the prefix at the first column of each selected line (or the cursor line) */
                 let prefix = String(describer.prefix ?? '');
                 if(!prefix) throw new Error('Missing linePrefix prefix');
-                let skipEmpty = describer.skipEmpty !== false;
+                let skipEmpty = describer.skipEmpty === true;
                 let covered = new Set();
                 let edits = [];
                 for(let selection of selections) {
@@ -218,13 +219,15 @@ export function QuickAccess(TargetEditor, monaco) {
                         let lineEnd = line < starts.length ? starts[line] - 1 : text.length;
                         let lineText = text.slice(lineStart, lineEnd);
                         if(skipEmpty && !collapsed && lineText.trim() === '') continue;
-                        if(lineText.slice(0, prefix.length) === prefix) {
+                        if(lineText.startsWith(prefix)) {
                             edits.push({start: lineStart, end: lineStart + prefix.length, text: ''});
                         } else {
                             edits.push({start: lineStart, end: lineStart, text: prefix});
                         }
                     }
                 }
+                // 혼합 선택에서는 접두사가 없는 줄에만 추가합니다.
+                if(edits.some(edit => edit.text)) edits = edits.filter(edit => edit.text);
                 if(!edits.length) return;
                 let prepared = applyEditsToText(text, edits).prepared;
                 let selectionOffsets = selections.map(selection => {

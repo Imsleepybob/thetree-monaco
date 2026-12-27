@@ -1,109 +1,206 @@
 <template>
   <div class="thetree-monaco" :class="{ fullscreen, dark: isDark }" @click="onRootClick">
-    <div class="toolbar" role="toolbar" aria-label="편집 도구">
-      <div
-        v-for="(group, groupIndex) in toolbarGroups"
-        :key="groupIndex"
-        class="toolbar-group"
-        :class="{ 'toolbar-group-last': groupIndex === toolbarGroups.length - 1 }"
-      >
-        <template v-for="button in group" :key="button.name">
-          <div v-if="button.menu" class="dropdown">
-            <button
-              type="button"
-              class="toolbar-button"
-              :title="button.title"
-              :aria-label="button.title"
-              aria-haspopup="menu"
-              :aria-expanded="openMenu === button.menu ? 'true' : 'false'"
-              @click.stop="toggleMenu(button.menu)"
-            >
-              <svg class="toolbar-icon" :viewBox="iconOf(button.icon).viewBox" aria-hidden="true">
-                <path :d="iconOf(button.icon).path"/>
-              </svg>
-              <svg v-if="button.chevron" class="toolbar-chevron" viewBox="0 0 512 512" aria-hidden="true">
-                <path :d="chevronPath"/>
-              </svg>
-            </button>
-            <div
-              v-if="openMenu === button.menu"
-              class="dropdown-menu"
-              role="menu"
-              :aria-label="button.title"
-              @click.stop
-            >
-              <div v-if="button.menu === 'color'" class="color-menu">
-                <input v-model="colorValue" type="color" class="color-input" aria-label="글자색 선택">
-                <button type="button" class="dropdown-item color-apply" @click="applyColor">적용</button>
-              </div>
-              <template v-else>
-                <button
-                  v-for="item in menuItems(button.menu)"
-                  :key="item.label"
-                  type="button"
-                  class="dropdown-item"
-                  role="menuitem"
-                  @click="applyMenuItem(item)"
-                >{{ item.label }}</button>
-              </template>
-            </div>
-          </div>
-          <button
-            v-else
-            type="button"
-            class="toolbar-button"
-            :title="button.title"
-            :aria-label="button.title"
-            @click="onButtonClick(button.name)"
-          >
-            <svg class="toolbar-icon" :viewBox="iconOf(button.icon).viewBox" aria-hidden="true">
-              <path :d="iconOf(button.icon).path"/>
+    <div class="toolbar modebar" role="toolbar" aria-label="편집 모드">
+      <div class="toolbar-group">
+        <div class="dropdown">
+          <button type="button" class="toolbar-button" aria-haspopup="menu"
+            :aria-expanded="openMenu === 'editor'" @click.stop="toggleMenu('editor')">
+            <svg class="toolbar-icon" :viewBox="iconOf('editor').viewBox" aria-hidden="true">
+              <path :d="iconOf('editor').path"/>
             </svg>
+            편집기
+            <svg class="toolbar-chevron" :viewBox="iconOf('caret').viewBox" aria-hidden="true"><path :d="chevronPath"/></svg>
           </button>
-        </template>
+          <div v-if="openMenu === 'editor'" class="dropdown-menu" role="menu">
+            <button v-for="item in editorModes" :key="item.id" type="button" class="dropdown-item"
+              role="menuitemradio" :aria-checked="item.id === editorChoice" @click="chooseEditor(item.id)">
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="toolbar-group preview-buttons">
+        <button type="button" class="toolbar-button preview-button" :class="{ 'is-active': previewOpen }"
+          :disabled="!editor" :aria-pressed="previewOpen" @click="togglePreview">
+          <svg class="toolbar-icon" :viewBox="iconOf('preview').viewBox" aria-hidden="true">
+            <path :d="iconOf('preview').path"/>
+          </svg>
+          미리보기
+        </button>
+        <div class="dropdown">
+          <button type="button" class="toolbar-button preview-arrow" :class="{ 'is-active': previewOpen }" aria-label="미리보기 옵션" aria-haspopup="menu"
+            :disabled="!editor" :aria-expanded="openMenu === 'preview'" @click.stop="toggleMenu('preview')">
+            <svg class="toolbar-chevron" :viewBox="iconOf('caret').viewBox" aria-hidden="true"><path :d="chevronPath"/></svg>
+          </button>
+          <div v-if="openMenu === 'preview'" class="dropdown-menu" role="menu">
+            <button v-for="item in previewModes" :key="item.id" type="button" class="dropdown-item"
+              role="menuitemradio" :aria-checked="previewMode === item.id" @click="choosePreview(item.id)">
+              {{ item.label }}
+            </button>
+            <template v-if="splitEnabled && previewMode === 'split'">
+              <strong>배치 방향</strong>
+              <button v-for="(label, key) in { auto: '(자동)', horizontal: '수평', vertical: '수직' }"
+                :key="key" type="button" class="dropdown-item" role="menuitemradio"
+                :aria-checked="direction === key" @click="chooseDirection(key)">{{ label }}</button>
+            </template>
+          </div>
+        </div>
       </div>
       <div class="toolbar-group toolbar-group-right">
         <button
           type="button"
-          class="toolbar-button compare-button"
-          :class="{ 'is-active': compare }"
-          title="비교"
-          aria-label="비교"
-          :aria-pressed="compare"
-          @click="toggleCompare"
-        >
-          <svg class="toolbar-icon" :viewBox="iconOf('compare').viewBox" aria-hidden="true">
-            <path :d="iconOf('compare').path"/>
-          </svg>
-          <span>비교</span>
-        </button>
-        <button
-          type="button"
-          class="toolbar-button fullscreen-toggle"
+          class="toolbar-button maximize"
           :title="fullscreen ? '전체화면 종료' : '전체화면'"
           :aria-label="fullscreen ? '전체화면 종료' : '전체화면'"
           :aria-pressed="fullscreen"
           @click="toggleFullscreen"
         >
-          <svg v-if="fullscreen" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/>
-          </svg>
-          <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/>
+          <svg class="toolbar-icon" :viewBox="iconOf('expand').viewBox" aria-hidden="true">
+            <path :d="iconOf(fullscreen ? 'compress' : 'expand').path"/>
           </svg>
         </button>
       </div>
     </div>
 
-    <div class="editor-box">
-      <div v-show="!compare" ref="div" class="editor"/>
-      <div v-show="compare" ref="diff" class="editor diff-editor"/>
-    </div>
+    <div ref="panes" class="panes" :class="{ stacked: stacked && splitView, resizing }">
+      <div v-show="!previewOpen || splitView" class="edit-pane" :style="{ flexGrow: splitView ? splitPercent : 1 }">
+        <div class="toolbar" role="toolbar" aria-label="편집 도구">
+          <div
+            v-for="(group, groupIndex) in toolbarGroups"
+            :key="groupIndex"
+            class="toolbar-group"
+          >
+            <template v-for="button in group" :key="button.name">
+              <div v-if="button.menu" class="dropdown">
+                <button
+                  type="button"
+                  class="toolbar-button"
+                  :title="button.title"
+                  :aria-label="button.title"
+                  aria-haspopup="menu"
+                  :aria-expanded="openMenu === button.menu ? 'true' : 'false'"
+                  :disabled="!canEdit"
+                  @click.stop="toggleMenu(button.menu)"
+                >
+                  <svg class="toolbar-icon" :viewBox="iconOf(button.icon).viewBox" aria-hidden="true">
+                    <path :d="iconOf(button.icon).path"/>
+                  </svg>
+                  <svg v-if="button.chevron" class="toolbar-chevron" :viewBox="iconOf('caret').viewBox" aria-hidden="true">
+                    <path :d="chevronPath"/>
+                  </svg>
+                </button>
+                <div
+                  v-if="openMenu === button.menu"
+                  class="dropdown-menu"
+                  :class="{ popup: button.menu !== 'size' }"
+                  :role="button.menu === 'size' ? 'menu' : 'dialog'"
+                  :aria-label="button.title"
+                  @click.stop
+                >
+                  <InsertForm v-if="button.menu !== 'size'" :menu="button.menu" :selected="selectedText"
+                    @insert="applyInsertion"/>
+                  <template v-else>
+                    <button
+                      v-for="item in menuItems(button.menu)"
+                      :key="item.label"
+                      type="button"
+                      class="dropdown-item"
+                      role="menuitem"
+                      @click="applyMenuItem(item)"
+                    >{{ item.label }}</button>
+                  </template>
+                </div>
+              </div>
+              <button
+                v-else
+                type="button"
+                class="toolbar-button"
+                :title="button.title"
+                :aria-label="button.title"
+                :disabled="!canEdit"
+                @click="onButtonClick(button.name)"
+              >
+                <svg class="toolbar-icon" :viewBox="iconOf(button.icon).viewBox" aria-hidden="true">
+                  <path :d="iconOf(button.icon).path"/>
+                </svg>
+              </button>
+            </template>
+          </div>
+          <div class="toolbar-group toolbar-group-right">
+            <button
+              type="button"
+              class="toolbar-button compare-button"
+              :class="{ 'is-active': compare }"
+              title="비교"
+              aria-label="비교"
+              :aria-pressed="compare"
+              @click="toggleCompare"
+            >
+              <svg class="toolbar-icon" :viewBox="iconOf('compare').viewBox" aria-hidden="true">
+                <path :d="iconOf('compare').path"/>
+              </svg>
+              <span>비교</span>
+            </button>
+          </div>
+        </div>
 
-    <div class="statusbar">
-      <div class="statusbar-group"><span>줄 {{ cursor.line }}, 열 {{ cursor.column }}</span></div>
-      <div class="statusbar-group"><span>글자 수: {{ stats.characters }} <span title="공백 미포함">({{ stats.charactersWithoutWhitespace }})</span></span></div>
-      <div class="statusbar-group"><span>줄 수: {{ stats.lines }}</span></div>
+        <div class="editor-box">
+          <div v-show="!compare" ref="div" class="editor"/>
+          <div v-show="compare" ref="diff" class="editor diff-editor"/>
+        </div>
+
+        <div class="statusbar">
+          <div class="statusbar-group"><span>줄 {{ cursor.line }}, 열 {{ cursor.column }}</span></div>
+          <div class="statusbar-group"><span>글자 수: {{ stats.characters.toLocaleString('ko-KR') }} <span title="공백 미포함">({{ stats.charactersWithoutWhitespace.toLocaleString('ko-KR') }})</span></span></div>
+          <div class="statusbar-group"><span>줄 수: {{ stats.lines.toLocaleString('ko-KR') }}</span></div>
+        </div>
+      </div>
+      <div v-if="splitView" class="separator" tabindex="0" role="separator" aria-label="분할 크기 조절"
+        :aria-orientation="stacked ? 'horizontal' : 'vertical'" :aria-valuenow="splitPercent" :aria-valuemin="splitMin" :aria-valuemax="100 - splitMin"
+        @pointerdown.prevent="startResize" @pointermove="resizePreview" @lostpointercapture="resizing = false"
+        @keydown="resizeKey" @dblclick="setSplitPercent(50)">
+        <span aria-hidden="true">⣿</span>
+      </div>
+      <section v-if="previewOpen" class="preview-pane" aria-label="미리보기" :style="{ flexGrow: 100 - splitPercent }">
+        <div class="toolbar preview-tools">
+          <div class="dropdown param-tools">
+            <button type="button" class="toolbar-button" title="매개변수 시험"
+              :aria-expanded="openMenu === 'params'" @click.stop="toggleMenu('params')">매개변수</button>
+            <div v-if="openMenu === 'params'" class="dropdown-menu popup param-list" @click.stop @keydown.enter.prevent>
+              <div v-for="(param, index) in testParams" :key="index">
+                <input v-model.trim="param.key" form="monaco-insert" aria-label="변수명" placeholder="변수명">
+                =
+                <input v-model="param.value" form="monaco-insert" aria-label="값" placeholder="값">
+                <button type="button" class="toolbar-button" @click="testParams.splice(index, 1)">삭제</button>
+              </div>
+              <button type="button" class="toolbar-button" @click="testParams.push({key:'',value:''})">추가</button>
+              <button type="button" class="toolbar-button" @click="closeMenu(); refreshPreview()">새로고침</button>
+            </div>
+          </div>
+          <button type="button" class="toolbar-button" :disabled="previewLoading" @click="refreshPreview">
+            <svg class="toolbar-icon" :viewBox="iconOf('refresh').viewBox" aria-hidden="true">
+              <path :d="iconOf('refresh').path"/>
+            </svg>
+            새로고침
+          </button>
+          <label v-if="splitView"><input type="checkbox" :checked="autoRefresh" @change="setAutoRefresh($event.target.checked)"> 자동 갱신</label>
+          <label><input type="checkbox" v-model="invert"> 색상 반전</label>
+        </div>
+        <div class="preview-scroll" :class="{ sized: device }" :aria-busy="previewLoading">
+          <div v-if="previewFailed" role="alert">미리보기를 불러오지 못했습니다. 새로고침을 눌러 다시 시도하세요.</div>
+          <div v-else-if="previewContent" class="preview-document" :class="{ light: invert && isDark, 'theseed-dark-mode': invert ? !isDark : isDark }"
+            :style="{ width: devices[device].width, height: devices[device].height }">
+            <WikiContent v-bind="previewContent"/>
+          </div>
+        </div>
+        <div class="statusbar">
+          <strong>미리보기</strong>
+          <select v-model="device" aria-label="미리보기 기기">
+            <option v-for="(item, index) in devices" :key="item.name" :value="index">{{ item.name }}</option>
+          </select>
+          <span role="status">{{ previewLoading ? '갱신중' : refreshed ? '마지막 갱신: ' + refreshed : '' }}</span>
+        </div>
+      </section>
     </div>
 
     <div v-if="draftPrompt" class="draft-prompt" role="dialog" aria-label="임시 저장 복원">
@@ -118,7 +215,10 @@
 </template>
 <script>
 import { markRaw } from 'vue'
+import preview from './namu/editor/preview'
+import InsertForm from './namu/toolbar/InsertForm.vue'
 import namumarkRegister, { isParagraphLine } from './namu/vs/languages/namumark'
+import { useDocumentLookup } from './namu/vs/languages/providers'
 import { QuickAccess } from './namu/toolbar/quickaccess'
 import { BRACKETS, DESCRIBERS, MENUS, TOOLBAR_GROUPS } from './namu/toolbar/actions'
 import { CHEVRON_PATH, iconOf } from './namu/toolbar/icons'
@@ -145,7 +245,7 @@ export function computeTextStats(text, lineCount) {
   return {
     characters: value.length,
     charactersWithoutWhitespace,
-    lines: lineCount ?? (value === '' ? 1 : value.split(/\r\n|\r|\n/).length)
+    lines: value === '' ? 0 : lineCount ?? value.split(/\r\n|\r|\n/).length
   }
 }
 
@@ -155,6 +255,8 @@ export const SHORTCUTS = [
 ]
 
 export default {
+  mixins: [preview],
+  components: { InsertForm },
   pluginInfo: {
     name: 'thetree-monaco',
     label: '편집기',
@@ -171,7 +273,9 @@ export default {
       originalModel: null,
       paragraphDecorations: null,
       openMenu: null,
-      colorValue: '#000000',
+      selectedText: '',
+      originalFocused: false,
+      baseline: this.$store.state.viewData?.content ?? '',
       draftPrompt: null,
       cursor: {
         line: 1,
@@ -192,7 +296,10 @@ export default {
       return this.theme === 'vs-dark'
     },
     initialContent() {
-      return this.$store.state.viewData?.content ?? ''
+      return this.baseline
+    },
+    canEdit() {
+      return !!this.editor && !this.originalFocused && (!this.compare || !!this.diffEditor)
     },
     toolbarGroups() {
       return TOOLBAR_GROUPS
@@ -203,7 +310,7 @@ export default {
   },
   watch: {
     theme(newValue) {
-      this.monaco.editor.setTheme(newValue)
+      this.monaco?.editor.setTheme(newValue)
     }
   },
   created() {
@@ -224,7 +331,15 @@ export default {
     namumarkRegister(monaco)
 
     self.MonacoEnvironment = {
-      getWorker(_, label) {
+      async getWorker(_, label) {
+        if(label === 'css' || label === 'scss' || label === 'less') {
+          const { default: CSSWorker } = await import('monaco-editor/esm/vs/language/css/css.worker?worker')
+          return new CSSWorker()
+        }
+        if(label === 'javascript' || label === 'typescript') {
+          const { default: TSWorker } = await import('monaco-editor/esm/vs/language/typescript/ts.worker?worker')
+          return new TSWorker()
+        }
         return new editorWorker()
       }
     }
@@ -233,23 +348,30 @@ export default {
     this.editor = markRaw(monaco.editor.create(this.$refs.div, {
       language: 'namumark',
       automaticLayout: true,
-      wordWrap: true,
-      renderWhitespace: 'none',
+      wordWrap: 'on',
+      renderWhitespace: 'boundary',
+      scrollbar: { useShadows: false },
+      guides: { indentation: false },
+      linkedEditing: true,
       folding: true,
-      fontFamily: 'D2Coding, Consolas, "나눔고딕코딩", "Courier New", monospace',
-      value: this.$store.state.viewData.content,
+      fontFamily: 'monospace',
+      fontSize: 14,
+      lineHeight: 19,
+      value: this.getValue(),
       minimap: {
         enabled: false
       },
       theme: this.theme
     }))
+    this._pending = undefined
     this._ownsModel = true
+    useDocumentLookup(this.editor.getModel(), this.lookupDocuments)
     if(this._unmounted) {
       this.disposeEditor()
       return
     }
 
-    this.quickaccess = new QuickAccess(this.editor, this.monaco)
+    this.quickaccess = markRaw(new QuickAccess(this.editor, this.monaco))
 
     this.shortcutDisposables = SHORTCUTS.map(({ name, label, keybinding }) => {
       const modifiers = keybinding.split('+').slice(0, -1).reduce((value, key) => value | monaco.KeyMod[key], 0)
@@ -272,7 +394,7 @@ export default {
     this.updateStats()
 
     if(typeof this.editor.createDecorationsCollection === 'function') {
-      this.paragraphDecorations = this.editor.createDecorationsCollection([])
+      this.paragraphDecorations = markRaw(this.editor.createDecorationsCollection([]))
       this.updateParagraphDecorations()
     }
 
@@ -285,8 +407,10 @@ export default {
           this.updateParagraphDecorations()
         }, 150)
         this.scheduleDraftSave()
+        this.schedulePreview()
       }),
       this.editor.onDidChangeCursorPosition(event => {
+        if(this.compare) return
         this.cursor = {
           line: event.position.lineNumber,
           column: event.position.column
@@ -307,6 +431,8 @@ export default {
     this.finalizeDraftOnUnmount()
     this.setFullscreen(false)
     this.closeCompare()
+    this.originalModel?.dispose()
+    this.originalModel = null
     if(this.paragraphDecorations) {
       this.paragraphDecorations.dispose?.()
       this.paragraphDecorations = null
@@ -317,6 +443,22 @@ export default {
   },
   methods: {
     iconOf,
+    async lookupDocuments(query, token) {
+      const controller = new AbortController()
+      const listener = token.onCancellationRequested(() => controller.abort())
+      try {
+        await new Promise(resolve => setTimeout(resolve, 250))
+        if(this._unmounted || token.isCancellationRequested) return []
+        const result = await this.internalRequest('/Complete?q=' + encodeURIComponent(query), {
+          signal: controller.signal, noProgress: true
+        })
+        return Object.values(result ?? {}).filter(value => typeof value === 'string')
+      } catch {
+        return []
+      } finally {
+        listener.dispose()
+      }
+    },
     disposeEditor() {
       for(const disposable of [...(this.shortcutDisposables ?? []), ...(this.contentDisposables ?? [])]) {
         disposable?.dispose?.()
@@ -333,10 +475,11 @@ export default {
       this._ownsModel = false
     },
     getValue() {
-      return this.editor.getValue()
+      return this.editor?.getValue() ?? this._pending ?? this.$store.state.viewData?.content ?? ''
     },
     setValue(value) {
-      this.editor.setValue(value)
+      if(!this.editor) this._pending = value
+      else if(this.editor.getValue() !== value) this.editor.setValue(value)
     },
     onButtonClick(name) {
       if(!this.quickaccess) return
@@ -346,10 +489,27 @@ export default {
       }
       const describer = DESCRIBERS[name]
       if(!describer) return
-      this.quickaccess.apply(describer)
+      this.applyInsertion(describer)
     },
     toggleMenu(name) {
-      this.openMenu = this.openMenu === name ? null : name
+      if(this.openMenu === name) return this.closeMenu()
+      const editor = this.diffEditor?.getModifiedEditor() ?? this.editor
+      this.selectedText = editor?.getModel().getValueInRange(editor.getSelection()) ?? ''
+      this.openMenu = name
+      this.$nextTick(this.fitMenu)
+    },
+    fitMenu() {
+      const menu = this.$el.querySelector('.dropdown-menu')
+      if(!menu) return
+      const rect = menu.getBoundingClientRect()
+      const left = Math.max(8 - rect.left, Math.min(0, window.innerWidth - rect.right - 8))
+      menu.style.left = left + 'px'
+      const above = rect.top > window.innerHeight / 2
+      if(above) {
+        menu.style.top = 'auto'
+        menu.style.bottom = '100%'
+      }
+      menu.style.maxHeight = Math.max(100, above ? rect.top - 44 : window.innerHeight - rect.top - 8) + 'px'
     },
     closeMenu() {
       this.openMenu = null
@@ -361,25 +521,20 @@ export default {
       return MENUS[name]?.items ?? []
     },
     applyMenuItem(item) {
-      this.openMenu = null
-      if(item?.describer) this.quickaccess?.apply(item.describer)
+      this.applyInsertion(item?.describer)
     },
-    applyColor() {
-      const raw = String(this.colorValue || '').trim().replace(/^#/, '')
-      const color = /^[0-9a-fA-F]{6}$/.test(raw) ? raw : '000000'
-      this.openMenu = null
-      this.quickaccess?.apply({
-        type: 'bracket',
-        bracket: {
-          open: `{{{#${color} `,
-          close: `}}}`
-        }
-      })
+    applyInsertion(describer) {
+      this.closeMenu()
+      if(!this.canEdit || !describer) return
+      const access = this.diffEditor
+        ? new QuickAccess(this.diffEditor.getModifiedEditor(), this.monaco) : this.quickaccess
+      access.apply(describer)
     },
     updateStats() {
       const model = this.editor.getModel()
       const value = this.editor.getValue()
-      this.stats = computeTextStats(value, model ? model.getLineCount() : undefined)
+      this.stats = computeTextStats(value, model?.getLineCount())
+      if(model) this.stats.characters = model.getCharacterCountInRange(model.getFullModelRange())
     },
     updateParagraphDecorations() {
       if(!this.editor || !this.monaco || !this.paragraphDecorations) return
@@ -388,7 +543,7 @@ export default {
       if(!model || typeof model.getLineCount !== 'function' || typeof model.getLineContent !== 'function') return
       const lines = []
       const count = model.getLineCount()
-      for(let line = 1; line <= count; line++) {
+      for(let line = 2; line <= count; line++) {
         if(isParagraphLine(model.getLineContent(line))) lines.push(line)
       }
       const key = lines.join(',')
@@ -417,34 +572,51 @@ export default {
       if(this._unmounted || !this.compare || !this.editor) return
       const diffContainer = this.$refs.diff
       if(!diffContainer) return
-      const original = this.monaco.editor.createModel(this.initialContent, 'namumark')
-      this.originalModel = markRaw(original)
+      // 비교 계산 중 원본이 사라지지 않도록 탭 간에 같은 모델을 사용합니다.
+      this.originalModel ??= markRaw(this.monaco.editor.createModel(this.initialContent, 'namumark'))
       this.diffEditor = markRaw(this.monaco.editor.createDiffEditor(diffContainer, {
-        readOnly: true,
+        readOnly: false,
+        enableSplitViewResizing: false,
+        occurrencesHighlight: 'off',
+        renderGutterMenu: false,
+        renderMarginRevertIcon: false,
+        guides: { indentation: false },
+        quickSuggestions: false,
+        colorDecorators: false,
+        fontFamily: 'monospace',
+        fontSize: 14,
+        lineHeight: 19,
         originalEditable: false,
         automaticLayout: true,
         renderSideBySide: true,
         minimap: { enabled: false },
-        renderWhitespace: 'none',
+        renderWhitespace: 'boundary',
         wordWrap: 'on',
         theme: this.theme,
         renderOverviewRuler: false
       }))
       this.diffEditor.setModel({
-        original: original,
+        original: this.originalModel,
         modified: this.editor.getModel()
       })
+      const modified = this.diffEditor.getModifiedEditor()
+      this.diffEditor.getOriginalEditor().onDidFocusEditorText(() => { this.originalFocused = true })
+      modified.onDidFocusEditorText(() => { this.originalFocused = false })
+      modified.onDidChangeCursorPosition(({position}) => {
+        this.cursor = {line: position.lineNumber, column: position.column}
+      })
+      modified.setSelections(this.editor.getSelections())
+      modified.focus()
     },
     closeCompare() {
       if(this.diffEditor) {
         this.diffEditor.dispose?.()
         this.diffEditor = null
       }
-      if(this.originalModel) {
-        if(!this.originalModel.isDisposed?.()) this.originalModel.dispose?.()
-        this.originalModel = null
-      }
+      this.originalFocused = false
       this.compare = false
+      const position = this.editor?.getPosition()
+      if(position) this.cursor = {line: position.lineNumber, column: position.column}
     },
     bindFormSubmit() {
       const form = this.$el?.closest?.('form')
@@ -464,6 +636,10 @@ export default {
     },
     bindDocumentEvents() {
       if(typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        this._outsideMenu = event => {
+          if(this.openMenu && !this.$el.contains(event.target)) this.closeMenu()
+        }
+        document.addEventListener('pointerdown', this._outsideMenu, true)
         this._documentKeydown = event => {
           if(event.key === 'Escape' && this.openMenu) this.openMenu = null
         }
@@ -486,6 +662,7 @@ export default {
     },
     unbindDocumentEvents() {
       if(typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('pointerdown', this._outsideMenu, true)
         if(this._documentKeydown) document.removeEventListener('keydown', this._documentKeydown)
         if(this._visibilityChange) document.removeEventListener('visibilitychange', this._visibilityChange)
       }
@@ -637,7 +814,8 @@ export default {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 36.875rem;
+  height: 40rem;
+  gap: .75rem;
   width: 100%;
   --vscode-editorCodeLens-lineHeight: 16px;
   --vscode-editorCodeLens-fontSize: 12px;
@@ -664,7 +842,6 @@ export default {
   min-height: 2.375rem;
   padding: .25rem .5rem;
   border: 1px solid #dfe1e2;
-  border-bottom: 0;
   border-radius: .25rem .25rem 0 0;
   background: #f6f6f6;
   color: rgba(33, 37, 41, .749);
@@ -701,15 +878,6 @@ export default {
   background: #5c5c5c;
 }
 
-.thetree-monaco .toolbar-group-last {
-  margin: 0;
-  padding: 0;
-}
-
-.thetree-monaco .toolbar-group-last::before {
-  display: none;
-}
-
 .thetree-monaco .toolbar-group-right {
   justify-content: flex-end;
   margin: 0 0 0 auto;
@@ -732,7 +900,6 @@ export default {
   justify-content: center;
   gap: .25rem;
   height: 1.75rem;
-  /* The laurel skin forces button padding with !important, so the 55.css button padding needs !important too */
   padding: 0 .5rem !important;
   border: 0;
   border-radius: .25rem;
@@ -807,7 +974,6 @@ export default {
   display: inline-block;
   justify-content: flex-start;
   margin: .125rem .25rem;
-  /* The laurel skin forces button padding with !important, so the 55.css item padding needs !important too */
   padding: .2rem .75rem !important;
   border: 0;
   border-radius: .25rem;
@@ -828,25 +994,91 @@ export default {
   background: #5c5c5c;
 }
 
-.thetree-monaco .color-menu {
-  display: flex;
-  flex-direction: column;
-  gap: .25rem;
-  padding: .25rem;
-}
-
-.thetree-monaco .color-input {
-  width: 100%;
-  height: 2rem;
-  padding: 0;
-  border: 1px solid #dfe1e2;
+.thetree-monaco .modebar {
   border-radius: .25rem;
-  background: transparent;
+  font-size: .9rem;
 }
 
-.thetree-monaco.dark .color-input {
-  border-color: #5c5c5c;
+.thetree-monaco .preview-button {
+  border-radius: .25rem 0 0 .25rem;
+  padding-right: .25rem !important;
 }
+
+.thetree-monaco .preview-arrow {
+  border-radius: 0 .25rem .25rem 0;
+  margin-left: -.15rem;
+  padding: 0 .25rem 0 .1rem !important;
+}
+
+.thetree-monaco .dropdown-menu { overflow: hidden auto }
+.thetree-monaco .dropdown-menu.popup { max-width: none }
+.thetree-monaco .dropdown-menu strong { padding: .4rem 1rem; font-size: .8rem; border-top: 1px solid #9996 }
+.thetree-monaco .dropdown-item[role=menuitemradio]::before { content: '✓'; display: inline-block; width: 1.25rem; visibility: hidden }
+.thetree-monaco .dropdown-item[aria-checked=true]::before { visibility: visible }
+.thetree-monaco .toolbar-button:disabled { opacity: .5; cursor: default }
+.thetree-monaco.dark { color-scheme: dark }
+
+.panes, .edit-pane, .preview-pane {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panes.stacked, .edit-pane, .preview-pane { flex-direction: column }
+.edit-pane { position: relative }
+.separator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 .75rem;
+  color: rgba(33,37,41,.75);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.dark .separator { color: #e0e0e0bf }
+.stacked .separator { cursor: ns-resize; flex-basis: 1rem }
+.stacked .separator span { transform: rotate(90deg) }
+.resizing { user-select: none }
+.resizing .preview-scroll { pointer-events: none }
+.preview-tools { gap: .5rem; justify-content: flex-end; font-size: .9rem }
+.param-tools { margin-right: auto }
+.thetree-monaco .param-list { width: min(22rem, calc(100vw - 2rem)); padding: .5rem; gap: .5rem }
+.param-list > div { display: flex; align-items: center; gap: .25rem }
+.param-list input { min-width: 0; padding: .25rem; background: inherit; color: inherit; border: 1px solid #9998 }
+.preview-tools label { display: flex; align-items: center; gap: .2rem; margin: 0 }
+.preview-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  border-inline: 1px solid #dfe1e2;
+}
+.dark .preview-scroll { border-color: #5c5c5c }
+.preview-scroll.sized { background: #dfe1e2; padding: 1rem }
+.preview-document {
+  background: var(--article-background-color, #fff);
+  color: var(--text-color, #212529);
+  box-sizing: border-box;
+  padding: .75rem;
+  width: 100%;
+  height: 100%;
+  overflow: auto scroll;
+}
+.sized .preview-document { border: 1px solid #adadad; margin: 0 auto; overflow: auto }
+.preview-document.light {
+  background: var(--light-article-background-color, #fff);
+  color: var(--light-text-color, #212529);
+  color-scheme: light;
+}
+.preview-document.theseed-dark-mode {
+  background: var(--dark-article-background-color, #1c1d1f);
+  color: var(--dark-text-color, #e0e0e0);
+  color-scheme: dark;
+}
+.preview-pane .statusbar { justify-content: space-between }
+.preview-pane select { padding: 0 .35rem; font: inherit; color: inherit; background: inherit; border: 0 }
 
 .thetree-monaco .editor-box {
   flex: 1;
@@ -863,6 +1095,7 @@ export default {
 .thetree-monaco .editor {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   width: 100%;
 }
 
@@ -918,10 +1151,6 @@ export default {
   width: 2px;
   height: 70%;
   background: #dfe1e2;
-}
-
-.thetree-monaco .statusbar-group:first-child::before {
-  display: none;
 }
 
 .thetree-monaco.dark .statusbar-group::before {
@@ -981,5 +1210,12 @@ export default {
 
 .thetree-monaco.dark .draft-prompt-actions button {
   border-color: #5c5c5c;
+}
+</style>
+
+<style>
+/* Monaco 탭에서만 Laurel의 중복 모드 행을 숨깁니다. */
+.laurel-modebar:has(+ form > .tabs > .active > .thetree-monaco) {
+  display: none;
 }
 </style>

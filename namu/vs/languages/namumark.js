@@ -15,6 +15,9 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { registerEmbedded } from './embedded'
+import { registerProviders } from './providers'
+
 export const HEADING_REGEX = /^(={1,6})(#?)(\s.+)(#?)(\1)(\s*)$/
 export const COMMENT_LINE_REGEX = /^\s*##/
 
@@ -92,9 +95,13 @@ export function computeFoldingRanges(model, maxRanges = 5000) {
     return ranges.slice(0, maxRanges)
 }
 
-const foldingProviderMonacos = new WeakSet()
+const registered = new WeakSet()
 
 export default function(monaco) {
+    if(registered.has(monaco)) return
+    registered.add(monaco)
+    registerProviders(monaco)
+    registerEmbedded(monaco)
     monaco.languages.register({
         id: 'namumark',
         aliases: [
@@ -143,7 +150,7 @@ export default function(monaco) {
             LineCount = TextModel.getLineCount();
             for(LineIndex = 1;LineIndex <= LineCount;LineIndex++) {
                 let LineContent = TextModel.getLineContent(LineIndex);
-                let LineWikiRegExp = /(\[\[)((?:\\.|[^\]\|])+)|(\[(include|youtube|nicovideo|kakaotv)\()((?:\\.|[^,])+?)(?:,.*?)?\)\]/g;
+                let LineWikiRegExp = /(\[\[)((?:\\.|[^\]\|])+)|(\[(include|youtube|nicovideo|kakaotv|navertv|vimeo)\()((?:\\.|[^,])+?)(?:,.*?)?\)\]/g;
                 let URIRegExp = /(\w+)\:\/\/(?:www\.)?([^\s\|\]\'\"]+)/g;
                 let LineWiki;
                 while(null != (LineWiki = LineWikiRegExp.exec(LineContent))) {
@@ -151,6 +158,10 @@ export default function(monaco) {
                     let LineURI;
                     let VideoURIFormatter = (ServiceId, VideoId) => {
                         switch(ServiceId) {
+                            case 'navertv':
+                                return 'https://tv.naver.com/v/' + VideoId
+                            case 'vimeo':
+                                return 'https://vimeo.com/' + VideoId
                             case 'youtube':
                                 return `https://www.youtube.com/watch?v=${VideoId}`;
                                 break;
@@ -167,6 +178,8 @@ export default function(monaco) {
                     };
 
                     switch(LineWiki[4]) {
+                        case 'navertv':
+                        case 'vimeo':
                         case 'youtube':
                         case 'kakaotv':
                         case 'nicovideo':
@@ -247,7 +260,7 @@ export default function(monaco) {
                 [/@escapes/, 'string.escape'],
 
                 /* 문단 */
-                [/^(={1,6})(#?)(\s.+\s)(#?)(\1)(\s*)$/, 'keyword'],
+                [/^(={1,6})(#?)(\s.+\s)(#?)(\1)(\s*)$/, 'keyword.heading'],
 
                 /* 주석 */
                 [/##.*/, 'comment'],
@@ -257,6 +270,13 @@ export default function(monaco) {
 
                 /* 수평줄 */
                 [/^\s*-{4,9}\s*$/, 'meta.separator'],
+
+                [/\|\|/, 'keyword.table'],
+                [/(<)((?:table ?|row|col)?(?:bgcolor|color|width|height|align|bordercolor|class|keepall|nopad|sortable|thead|rowif))(\s*=\s*)([^>]*)(>)/i,
+                    ['keyword.table', 'attribute.name', 'delimiter', 'attribute.value', 'keyword.table']],
+                [/@[\w\u00c0-\uffff]+@/, 'variable'],
+                [/(\{{3})(#[a-zA-Z0-9]+,#[a-zA-Z0-9]+)(\s)/,
+                    ['keyword', {token: 'attribute.value', next: '@codeWiki', bracket: '@open'}, 'white']],
 
                 /* 링크 */
                 [/\[{2}/, {token: 'delimiter', bracket: '@open', next: '@link'}],
@@ -275,9 +295,9 @@ export default function(monaco) {
                         '$3==syntax': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeSyntax.$3', bracket: '@open'}],
                         '$3==html': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWithType.$3', nextEmbedded: 'html', bracket: '@open'}],
                         '$3==latex': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWithType.$3', nextEmbedded: 'latex', bracket: '@open'}],
-                        '$3==wiki': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWikiAttributes', bracket: '@open'}],
+                        '$3==wiki': ['keyword', 'delimiter', {token: 'attribute.value', next: '@wikiHeader', bracket: '@open'}],
                         '$3==folding': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWikiAttributes', bracket: '@open'}],
-                        '$3==if': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWiki.$3', bracket: '@open'}],
+                        '$3==if': ['keyword', 'delimiter', {token: 'attribute.value', next: '@ifExpression', bracket: '@open'}],
                         '$3==style': ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWithType.$3', nextEmbedded: 'css', bracket: '@open'}],
                         '@default': ['keyword', 'white', {token: 'white', next: '@code', bracket: '@open'}],
                     }
@@ -324,7 +344,7 @@ export default function(monaco) {
                 [/\(/, {token: 'delimiter', next: '@macroArguments', bracket: '@open'}],
                 [/\)/, {token: 'delimiter', bracket: '@close'}],
                 [/math/, {token: 'tag', next: '@macroArgumentWithType.latex'}],
-                [/date|br|include|목차|tableofcontents|각주|footnote|pagecount|age|dday|ruby|anchor|math|youtube|kakaotv|nicovideo/i, 'tag'],
+                [/date|br|include|목차|tableofcontents|각주|footnote|pagecount|age|dday|ruby|anchor|math|youtube|kakaotv|nicovideo|navertv|vimeo|clearfix/i, 'tag'],
                 [/./, 'invalid'],
             ],
             macroArgumentWithType: [
@@ -374,6 +394,23 @@ export default function(monaco) {
                 }],
                 [/\}{3}/, {token: '@rematch', next: '@pop'}],
             ],
+            ifExpression: [
+                [/^/, {token: '@rematch', switchTo: '@codeWiki'}],
+                [/\}{3}/, {token: '@rematch', next: '@pop'}],
+                [/\b(typeof|this|delete|null|true|false|var|let|const)\b/, 'keyword'],
+                [/\d+(\.\d+)?/, 'number'],
+                [/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/, 'string'],
+                [/[=<>!&|+*%/?:-]+/, 'operator'],
+                [/[\w\u00C0-\uFFFF]+/, 'variable'],
+                [/./, 'white']
+            ],
+            wikiHeader: [
+                [/^/, {token: '@rematch', switchTo: '@codeWiki'}],
+                [/\}{3}/, {token: '@rematch', next: '@pop'}],
+                [/(style|dark-style|class|lang)(\s*=\s*)("[^"]*"|'[^']*')/, ['attribute.name', 'delimiter', 'attribute.value']],
+                [/\s+/, 'white'],
+                [/./, 'invalid']
+            ],
             codeWikiAttributes: [
                 [/\}{3}/, {token: '@rematch', next: '@pop'}],
                 [/(\w+)(\=)(\")([^\"]*?|@escapes)(\")(\s*)$/, ['attribute.name', 'white', 'white', 'attribute.value', {token: 'white', next: '@codeWiki'}, 'white']],
@@ -392,14 +429,7 @@ export default function(monaco) {
             ]
         }
     });
-    if(monaco && monaco.languages && !foldingProviderMonacos.has(monaco)) {
-        foldingProviderMonacos.add(monaco)
-        if(typeof monaco.languages.registerFoldingRangeProvider === 'function') {
-            monaco.languages.registerFoldingRangeProvider('namumark', {
-                provideFoldingRanges: function(model) {
-                    return computeFoldingRanges(model)
-                }
-            })
-        }
-    }
+    monaco.languages.registerFoldingRangeProvider('namumark', {
+        provideFoldingRanges: model => computeFoldingRanges(model)
+    })
 }

@@ -51,91 +51,29 @@ export const DESCRIBERS = {
   },
   list: {
     type: 'linePrefix',
-    prefix: `* `
+    prefix: ` * `
   },
   numberedList: {
     type: 'linePrefix',
-    prefix: `1. `
+    prefix: ` 1. `
   },
   comment: {
     type: 'linePrefix',
     prefix: `## `
   },
-  macro: {
-    type: 'insert',
-    text: `[목차]`
-  },
-  syntax: {
-    type: 'lineWrap',
-    open: `{{{#!syntax js\n`,
-    close: `\n}}}`
-  },
   hyperlink: BRACKETS.link,
-  image: BRACKETS.file,
-  video: {
-    type: 'insert',
-    text: `[youtube()]`,
-    cursorOffset: -2
-  }
+  image: BRACKETS.file
 }
 
 export const MENUS = {
   size: {
     title: '글자 크기',
-    items: [
-      { label: '매우 크게 (+2)', describer: { type: 'bracket', bracket: { open: `{{{+2 `, close: `}}}` } } },
-      { label: '크게 (+1)', describer: { type: 'bracket', bracket: { open: `{{{+1 `, close: `}}}` } } },
-      { label: '작게 (-1)', describer: { type: 'bracket', bracket: { open: `{{{-1 `, close: `}}}` } } },
-      { label: '매우 작게 (-2)', describer: { type: 'bracket', bracket: { open: `{{{-2 `, close: `}}}` } } }
-    ]
-  },
-  macro: {
-    title: '매크로',
-    items: [
-      { label: '[목차]', describer: { type: 'insert', text: `[목차]` } },
-      { label: '[각주]', describer: { type: 'insert', text: `[각주]` } },
-      { label: '[date]', describer: { type: 'insert', text: `[date]` } },
-      { label: '[br]', describer: { type: 'insert', text: `[br]` } },
-      { label: '틀 (include)', describer: { type: 'bracket', bracket: { open: `[include(`, close: `)]` } } }
-    ]
-  },
-  syntax: {
-    title: '구문 강조',
-    items: [
-      { label: 'JavaScript', describer: { type: 'lineWrap', open: `{{{#!syntax js\n`, close: `\n}}}` } },
-      { label: 'Python', describer: { type: 'lineWrap', open: `{{{#!syntax python\n`, close: `\n}}}` } },
-      { label: 'HTML', describer: { type: 'lineWrap', open: `{{{#!html\n`, close: `\n}}}` } },
-      { label: 'LaTeX', describer: { type: 'lineWrap', open: `{{{#!latex\n`, close: `\n}}}` } },
-      { label: 'CSS (style)', describer: { type: 'lineWrap', open: `{{{#!style\n`, close: `\n}}}` } },
-      { label: '위키 문법 (wiki)', describer: { type: 'lineWrap', open: `{{{#!wiki\n`, close: `\n}}}` } },
-      { label: '접기 (folding)', describer: { type: 'lineWrap', open: `{{{#!folding\n`, close: `\n}}}` } }
-    ]
-  },
-  hyperlink: {
-    title: '하이퍼링크',
-    items: [
-      { label: '문서 링크 ([[문서]])', describer: { type: 'bracket', bracket: { open: `[[`, close: `]]` } } },
-      { label: '표시 이름 링크 ([[문서|표시]])', describer: { type: 'insert', text: `[[|]]`, cursorOffset: -3 } },
-      { label: '웹 링크 ([주소])', describer: { type: 'bracket', bracket: { open: `[`, close: `]` } } }
-    ]
-  },
-  image: {
-    title: '이미지',
-    items: [
-      { label: '파일 ([[파일:파일명]])', describer: { type: 'bracket', bracket: { open: `[[파일:`, close: `]]` } } },
-      { label: '파일 옵션 ([[파일:파일명|옵션]])', describer: { type: 'insert', text: `[[파일:|]]`, cursorOffset: -3 } }
-    ]
-  },
-  video: {
-    title: '동영상',
-    items: [
-      { label: '유튜브 ([youtube(영상ID)])', describer: { type: 'insert', text: `[youtube()]`, cursorOffset: -2 } },
-      { label: '니코니코동화 ([nicovideo(영상ID)])', describer: { type: 'insert', text: `[nicovideo()]`, cursorOffset: -2 } }
-    ]
+    items: ['더 작게 (-2)', '작게 (-1)', '크게 (+1)', '더 크게 (+2)'].map(label => ({
+      label, describer: { bracket: { open: '{{{' + label.slice(-3, -1) + ' ', close: '}}}' } }
+    }))
   }
 }
 
-/* Toolbar button order follows the namu.wiki editor DOM: groups 1 to 4 plus the right group. */
 export const TOOLBAR_GROUPS = [
   [
     { name: 'size', icon: 'size', title: '글자 크기', menu: 'size', chevron: true },
