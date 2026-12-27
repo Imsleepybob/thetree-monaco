@@ -4,7 +4,8 @@ import path from 'node:path'
 import test, { mock } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { describeInsertion } from '../namu/toolbar/insert.js'
-import { DESCRIBERS, MENUS } from '../namu/toolbar/actions.js'
+import { DESCRIBERS, MENUS, TOOLBAR_GROUPS } from '../namu/toolbar/actions.js'
+import { CHEVRON_PATH, ICONS } from '../namu/toolbar/icons.js'
 import { registerProviders } from '../namu/vs/languages/providers.js'
 import {
   DRAFT_SAVE_DEBOUNCE,
@@ -20,6 +21,8 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const layoutSource = fs.readFileSync(path.join(root, 'layout.vue'), 'utf8')
+const insertFormSource = fs.readFileSync(path.join(root, 'namu/toolbar/InsertForm.vue'), 'utf8')
+const previewSource = fs.readFileSync(path.join(root, 'namu/editor/preview.js'), 'utf8')
 
 function loadEditorComponent() {
   const match = layoutSource.match(/<script>([\s\S]*?)<\/script>/)
@@ -327,3 +330,91 @@ test('Draft prompt toast markup and styles are removed', () => {
   assert.equal(layoutSource.includes('draftPrompt.warnings'), false)
 })
 
+test('Toolbar icons use original sprite viewBoxes and paths', () => {
+  assert.equal(ICONS.subscript.viewBox, '0 0 576 512')
+  assert.equal(ICONS.subscript.path, 'M96 64C78.3 64 64 78.3 64 96s14.3 32 32 32l15.3 0 89.6 128-89.6 128-15.3 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l32 0c10.4 0 20.2-5.1 26.2-13.6L240 311.8 325.8 434.4c6 8.6 15.8 13.6 26.2 13.6l32 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-15.3 0-89.6-128 89.6-128 15.3 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-32 0c-10.4 0-20.2 5.1-26.2 13.6L240 200.2 154.2 77.6C148.2 69.1 138.4 64 128 64L96 64zM544 320c0-11.1-5.7-21.4-15.2-27.2s-21.2-6.4-31.1-1.4l-32 16c-15.8 7.9-22.2 27.1-14.3 42.9 5.6 11.2 16.9 17.7 28.6 17.7l0 80c-17.7 0-32 14.3-32 32s14.3 32 32 32l64 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l0-128z')
+  assert.equal(ICONS.superscript.viewBox, '0 0 576 512')
+  assert.equal(ICONS.superscript.path, 'M544 32c0-11.1-5.7-21.4-15.2-27.2s-21.2-6.4-31.1-1.4l-32 16C449.9 27.3 443.5 46.5 451.4 62.3 457 73.5 468.3 80 480 80l0 80c-17.7 0-32 14.3-32 32s14.3 32 32 32l64 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l0-128zM96 64C78.3 64 64 78.3 64 96s14.3 32 32 32l15.3 0 89.6 128-89.6 128-15.3 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l32 0c10.4 0 20.2-5.1 26.2-13.6L240 311.8 325.8 434.4c6 8.6 15.8 13.6 26.2 13.6l32 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-15.3 0-89.6-128 89.6-128 15.3 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-32 0c-10.4 0-20.2 5.1-26.2 13.6L240 200.2 154.2 77.6C148.2 69.1 138.4 64 128 64L96 64z')
+  assert.equal(ICONS.underline.viewBox, '0 0 384 512')
+  assert.equal(ICONS.underline.path, 'M0 32C0 14.3 14.3 0 32 0L96 0c17.7 0 32 14.3 32 32S113.7 64 96 64l0 160c0 53 43 96 96 96s96-43 96-96l0-160c-17.7 0-32-14.3-32-32S270.3 0 288 0l64 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l0 160c0 88.4-71.6 160-160 160S32 312.4 32 224L32 64C14.3 64 0 49.7 0 32zM0 480c0-17.7 14.3-32 32-32l320 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 512c-17.7 0-32-14.3-32-32z')
+  assert.equal(ICONS.comment.viewBox, '0 0 512 512')
+  assert.equal(ICONS.comment.path, 'M214.7 .7c17.3 3.7 28.3 20.7 24.6 38l-19.1 89.3 126.5 0 22-102.7C372.4 8 389.4-3 406.7 .7s28.3 20.7 24.6 38L412.2 128 480 128c17.7 0 32 14.3 32 32s-14.3 32-32 32l-81.6 0-27.4 128 67.8 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-81.6 0-22 102.7c-3.7 17.3-20.7 28.3-38 24.6s-28.3-20.7-24.6-38l19.1-89.3-126.5 0-22 102.7c-3.7 17.3-20.7 28.3-38 24.6s-28.3-20.7-24.6-38L99.8 384 32 384c-17.7 0-32-14.3-32-32s14.3-32 32-32l81.6 0 27.4-128-67.8 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l81.6 0 22-102.7C180.4 8 197.4-3 214.7 .7zM206.4 192l-27.4 128 126.5 0 27.4-128-126.5 0z')
+  assert.equal(ICONS.caret.viewBox, '0 0 320 512')
+  assert.equal(ICONS.caret.path, 'M137.4 374.6c12.5 12.5 32.8 12.5 45.3 0l128-128c9.2-9.2 11.9-22.9 6.9-34.9s-16.6-19.8-29.6-19.8L32 192c-12.9 0-24.6 7.8-29.6 19.8s-2.2 25.7 6.9 34.9l128 128z')
+  assert.equal(CHEVRON_PATH, ICONS.caret.path)
+  assert.equal(ICONS.caret.path.includes('182.6 470.6'), false)
+  for(const button of TOOLBAR_GROUPS.flat()) {
+    assert.ok(ICONS[button.icon]?.path, button.icon)
+    assert.ok(ICONS[button.icon]?.viewBox, button.icon)
+  }
+  assert.equal(TOOLBAR_GROUPS.flat().length, 17)
+})
+
+test('Toolbar sizing and spacing follow original measurements', () => {
+  const toolbarRule = layoutSource.match(/\.thetree-monaco \.toolbar \{([^}]*)\}/)[1]
+  assert.match(toolbarRule, /font-size: \.9rem/)
+  const buttonRule = layoutSource.match(/\.thetree-monaco \.toolbar-button \{([^}]*)\}/)[1]
+  assert.match(buttonRule, /gap: \.4rem/)
+  assert.match(buttonRule, /height: 1\.75rem/)
+  const iconRule = layoutSource.match(/\.thetree-monaco \.toolbar-icon \{([^}]*)\}/)[1]
+  assert.match(iconRule, /height: \.85rem/)
+  assert.match(iconRule, /width: 1rem/)
+  const chevronRule = layoutSource.match(/\.thetree-monaco \.toolbar-chevron \{([^}]*)\}/)[1]
+  assert.match(chevronRule, /height: \.85rem/)
+  assert.match(chevronRule, /width: 1rem/)
+})
+
+test('Compare overview ruler is enabled', () => {
+  assert.ok(layoutSource.includes('renderOverviewRuler: true'))
+  assert.equal(layoutSource.includes('renderOverviewRuler: false'), false)
+})
+
+test('InsertForm controls, color widget and highlight match the original', () => {
+  assert.ok(insertFormSource.includes("darkColor: '#f0f0f0'"))
+  assert.ok(insertFormSource.includes('class="control-row"'))
+  assert.equal(insertFormSource.includes('class="row"'), false)
+  const buttonRule = insertFormSource.match(/\.insert-form button \{([^}]*)\}/)[1]
+  assert.match(buttonRule, /min-width: 4rem/)
+  assert.match(buttonRule, /padding: \.3rem \.75rem/)
+  assert.match(insertFormSource, /\.form__row--buttons \{\s*display: flex;\s*justify-content: flex-end;/)
+  const rowRule = insertFormSource.match(/\.insert-form \.control-row \{([^}]*)\}/)[1]
+  assert.match(rowRule, /min-width: 0/)
+  assert.match(rowRule, /width: 100%/)
+  const rowInputRule = insertFormSource.match(/\.insert-form \.control-row > input:not\(\[type="checkbox"\]\):not\(\[type="color"\]\) \{([^}]*)\}/)[1]
+  assert.match(rowInputRule, /flex: 1 1 0/)
+  assert.match(rowInputRule, /width: 0/)
+  assert.match(rowInputRule, /min-width: 0/)
+  const selectRule = insertFormSource.match(/\.insert-form select \{\s*appearance: none !important;([^}]*)\}/)[1]
+  assert.match(selectRule, /min-width: 4rem/)
+  assert.match(selectRule, /padding: \.3rem 2rem \.3rem \.75rem/)
+  assert.match(selectRule, /font-size: \.9rem/)
+  const checkboxRule = insertFormSource.match(/\.insert-form input\[type="checkbox"\] \{([^}]*)\}/)[1]
+  assert.match(checkboxRule, /width: 1\.2rem/)
+  assert.match(checkboxRule, /height: 1\.2rem/)
+  assert.match(checkboxRule, /margin: 0 \.5rem 0 0/)
+  assert.match(checkboxRule, /border-radius: 4px/)
+  const widgetRule = insertFormSource.match(/\.color-widget \{([^}]*)\}/)[1]
+  assert.match(widgetRule, /height: 1\.9rem/)
+  const colorInputRule = insertFormSource.match(/\.color-widget input\[type="color"\] \{([^}]*)\}/)[1]
+  assert.match(colorInputRule, /width: 1\.9rem/)
+  const hexRule = insertFormSource.match(/\.color-widget \.color-hex \{([^}]*)\}/)[1]
+  assert.match(hexRule, /user-select: none/)
+  assert.match(insertFormSource, /\.insert-form \.spacer \{\s*height: 6rem;/)
+  assert.ok(insertFormSource.includes('--if-highlight: var(--laurel-ns-bg-color, #ffead5)'))
+  assert.match(insertFormSource, /\.insert-form ::selection \{\s*background-color: var\(--if-highlight\);/)
+  assert.match(insertFormSource, /\.insert-form option:checked \{\s*background-color: var\(--if-highlight\);/)
+  assert.ok(insertFormSource.includes('@click="openPicker($event)"'))
+  assert.ok(insertFormSource.includes('input.click()'))
+  assert.ok(insertFormSource.includes(':disabled="!fields.enabled[opt.key]"'))
+  assert.ok(insertFormSource.includes("fields.enabled[opt.key] ? fields[opt.key] : ''"))
+})
+
+test('Preview mixin syncs editor choice and preview state', () => {
+  assert.ok(previewSource.includes("'laurel:default-editor-change'"))
+  assert.ok(previewSource.includes("window.addEventListener('laurel:default-editor-change'"))
+  assert.ok(previewSource.includes("window.removeEventListener('laurel:default-editor-change'"))
+  assert.match(previewSource, /localConfig: \{\s*deep: true,\s*handler\(config\) \{\s*this\.syncFromConfig\(config\)/)
+  assert.ok(previewSource.includes('normalizeEditorChoice(value)'))
+  assert.ok(previewSource.includes('persistEditorChoice(value)'))
+  assert.ok(previewSource.includes("this.$store.state.localConfigSetValue?.('laurel.default_editor', value)"))
+})

@@ -38,6 +38,9 @@ export default {
     }
   },
   computed: {
+    localConfig() {
+      return this.$store.state.localConfig ?? {}
+    },
     stacked() {
       return this.direction === 'vertical' || (this.direction === 'auto' && this.previewWidth < 1024)
     },
@@ -66,15 +69,24 @@ export default {
     },
     stacked() {
       this.setSplitPercent(this.splitPercent)
+    },
+    localConfig: {
+      deep: true,
+      handler(config) {
+        this.syncFromConfig(config)
+      }
     }
   },
   mounted() {
     const config = this.$store.state.localConfig ?? {}
-    const mode = config['wiki.edit_preview_mode']
-    const direction = config['wiki.edit_group_direction']
-    if(this.previewModes.some(item => item.id === mode)) this.previewMode = mode
-    if(['auto', 'horizontal', 'vertical'].includes(direction)) this.direction = direction
-    this.autoRefresh = splitEnabled && config['wiki.auto_preview_refresh'] === true
+    this.syncFromConfig(config)
+    if(typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._defaultEditorChange = event => {
+        const value = event?.detail?.value
+        if(typeof value === 'string') this.editorChoice = this.normalizeEditorChoice(value)
+      }
+      window.addEventListener('laurel:default-editor-change', this._defaultEditorChange)
+    }
     this._previewObserver = new ResizeObserver(([entry]) => {
       const visible = this.previewWidth > 0
       this.previewWidth = entry.contentRect.width
@@ -86,19 +98,50 @@ export default {
   beforeUnmount() {
     this._previewObserver?.disconnect()
     this.cancelPreview()
+    if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function' && this._defaultEditorChange) {
+      window.removeEventListener('laurel:default-editor-change', this._defaultEditorChange)
+    }
+    this._defaultEditorChange = null
   },
   methods: {
+    normalizeEditorChoice(value) {
+      if(value === 'editor') return 'thetree-monaco'
+      return this.editorModes.some(item => item.id === value) ? value : 'auto'
+    },
+    syncFromConfig(config) {
+      if(!config || typeof config !== 'object') return
+      const editor = config['laurel.default_editor']
+      if(typeof editor === 'string') this.editorChoice = this.normalizeEditorChoice(editor)
+      const mode = config['wiki.edit_preview_mode']
+      if(this.previewModes.some(item => item.id === mode)) this.previewMode = mode
+      const direction = config['wiki.edit_group_direction']
+      if(['auto', 'horizontal', 'vertical'].includes(direction)) this.direction = direction
+      if(typeof config['wiki.auto_preview_refresh'] === 'boolean') {
+        this.autoRefresh = splitEnabled && config['wiki.auto_preview_refresh']
+      }
+    },
+    persistEditorChoice(value) {
+      this.$store.state.localConfigSetValue?.('laurel.default_editor', value)
+      if(typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('laurel:default-editor-change', {
+          detail: { value: this.normalizeEditorChoice(value), source: 'monaco' }
+        }))
+      }
+    },
     chooseEditor(id) {
       this.closeMenu()
-      this.editorChoice = id
+      this.editorChoice = this.normalizeEditorChoice(id)
       this.hidePreview()
       const form = this.$el.closest('form')
       const bar = form?.previousElementSibling
-      const item = bar?.matches('.laurel-modebar') && bar.querySelector('[data-choice="' + id + '"]')
+      const item = bar?.matches('.laurel-modebar') && bar.querySelector('[data-choice="' + this.editorChoice + '"]')
       if(item) {
         this.setFullscreen(false)
         item.click()
-      } else if(id === 'raw' || (id === 'auto' && matchMedia('(pointer: coarse)').matches)) {
+        return
+      }
+      this.persistEditorChoice(this.editorChoice)
+      if(id === 'raw' || (id === 'auto' && matchMedia('(pointer: coarse)').matches)) {
         const tabs = form?.querySelectorAll(':scope > ul > li:not(.editor-buttons) > button')
         const raw = tabs?.[tabs.length - 2]
         if(raw) {

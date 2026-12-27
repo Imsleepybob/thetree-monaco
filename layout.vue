@@ -585,7 +585,7 @@ export default {
         renderWhitespace: 'boundary',
         wordWrap: 'on',
         theme: this.theme,
-        renderOverviewRuler: false
+        renderOverviewRuler: true
       }))
       this.diffEditor.setModel({
         original: this.originalModel,
@@ -851,6 +851,7 @@ export default {
   border-radius: .25rem .25rem 0 0;
   background: #f6f6f6;
   color: rgba(33, 37, 41, .749);
+  font-size: .9rem;
   box-sizing: border-box;
 }
 
@@ -904,7 +905,7 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .25rem;
+  gap: .4rem;
   height: 1.75rem;
   padding: 0 .5rem !important;
   border: 0;
@@ -936,15 +937,15 @@ export default {
 }
 
 .thetree-monaco .toolbar-icon {
-  height: 1rem;
-  width: auto;
+  height: .85rem;
+  width: 1rem;
   fill: currentColor;
   flex: none;
 }
 
 .thetree-monaco .toolbar-chevron {
   height: .85rem;
-  width: auto;
+  width: 1rem;
   fill: currentColor;
   flex: none;
 }
