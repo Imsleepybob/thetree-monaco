@@ -203,14 +203,6 @@
       </section>
     </div>
 
-    <div v-if="draftPrompt" class="draft-prompt" role="dialog" aria-label="임시 저장 복원">
-      <p class="draft-prompt-title">저장하지 않은 편집 내용이 있습니다. 복원하시겠습니까?</p>
-      <p v-for="warning in draftPrompt.warnings" :key="warning" class="draft-prompt-warning">{{ warning }}</p>
-      <div class="draft-prompt-actions">
-        <button type="button" class="draft-prompt-restore" @click="restoreDraft">복원</button>
-        <button type="button" class="draft-prompt-discard" @click="discardDraft">삭제</button>
-      </div>
-    </div>
   </div>
 </template>
 <script>
@@ -692,6 +684,7 @@ export default {
       return value
     },
     persistDraft(content, pendingSubmit) {
+      if(this.draftPrompt) return
       const storage = getLocalStorage()
       if(!storage) return
       const pathname = this.getDraftPath()
@@ -714,6 +707,7 @@ export default {
       writeDraft(storage, pathname, draft)
     },
     saveDraftNow() {
+      if(this.draftPrompt) return
       if(!this.editor) return
       this.persistDraft(this.editor.getValue(), this._submitIntent)
     },
@@ -725,10 +719,14 @@ export default {
       }, DRAFT_SAVE_DEBOUNCE)
     },
     finalizeDraftOnUnmount() {
+      if(this.draftPrompt) return
       if(!this.editor) return
       const value = this.editor.getValue()
       if(typeof value !== 'string') return
       this.persistDraft(value, this._submitIntent)
+    },
+    draftPromptMessage(savedAt) {
+      return `${new Date(savedAt).toLocaleString('ko-KR')}에 작성하던 내용이 남아 있습니다.\n이 내용을 불러오시겠습니까?\n\n확인을 누르면 내용을 불러오고, 취소를 누르면 삭제합니다.`
     },
     loadDraftOnMount() {
       const storage = getLocalStorage()
@@ -747,9 +745,17 @@ export default {
       if(result.action === 'prompt') {
         this.draftPrompt = {
           content: draft.content,
-          savedAt: draft.savedAt ?? null,
-          warnings: result.warnings
+          savedAt: draft.savedAt ?? Date.now()
         }
+        if(typeof window === 'undefined' || typeof window.confirm !== 'function') return
+        let restore = false
+        try {
+          restore = window.confirm(this.draftPromptMessage(this.draftPrompt.savedAt))
+        } catch(error) {
+          return
+        }
+        if(restore) this.restoreDraft()
+        else this.discardDraft()
       }
     },
     restoreDraft() {
@@ -1157,60 +1163,6 @@ export default {
   background: #5c5c5c;
 }
 
-.thetree-monaco .draft-prompt {
-  position: absolute;
-  right: 1rem;
-  bottom: 3rem;
-  z-index: 20;
-  max-width: 24rem;
-  padding: .75rem;
-  border: 1px solid #dfe1e2;
-  border-radius: 6px;
-  background: #fff;
-  color: #212529;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .165), 0 4px 6px -4px rgba(0, 0, 0, .165);
-}
-
-.thetree-monaco.dark .draft-prompt {
-  background: #1c1d1f;
-  border-color: #5c5c5c;
-  color: #e0e0e0;
-}
-
-.thetree-monaco .draft-prompt-title {
-  margin: 0 0 .25rem;
-}
-
-.thetree-monaco .draft-prompt-warning {
-  margin: 0 0 .25rem;
-  color: #d83933;
-  font-size: .9em;
-}
-
-.thetree-monaco.dark .draft-prompt-warning {
-  color: #fdb8ae;
-}
-
-.thetree-monaco .draft-prompt-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: .5rem;
-  margin-top: .5rem;
-}
-
-.thetree-monaco .draft-prompt-actions button {
-  height: 1.75rem;
-  padding: 0 .75rem !important;
-  border: 1px solid #dfe1e2;
-  border-radius: .25rem;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.thetree-monaco.dark .draft-prompt-actions button {
-  border-color: #5c5c5c;
-}
 </style>
 
 <style>
