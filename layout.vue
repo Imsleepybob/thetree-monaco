@@ -420,6 +420,7 @@ export default {
       language: 'namumark',
       automaticLayout: true,
       wordWrap: 'on',
+      wrappingStrategy: 'advanced',
       renderWhitespace: 'boundary',
       scrollbar: { useShadows: false },
       guides: { indentation: false },
@@ -665,6 +666,7 @@ export default {
         minimap: { enabled: false },
         renderWhitespace: 'boundary',
         wordWrap: 'on',
+        wrappingStrategy: 'advanced',
         theme: this.theme,
         renderOverviewRuler: true
       }))
