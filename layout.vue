@@ -210,7 +210,10 @@
           </div>
         </div>
         <div class="preview-scroll" :class="{ sized: device }" :aria-busy="previewLoading">
-          <div v-if="previewFailed" role="alert">미리보기를 불러오지 못했습니다. 새로고침을 눌러 다시 시도하세요.</div>
+          <div v-if="previewLoading && !previewContent" class="preview-loading" role="status" aria-label="미리보기 불러오는 중">
+            <svg class="toolbar-icon spinning" :viewBox="iconOf('spinner').viewBox" aria-hidden="true"><path :d="iconOf('spinner').path"/></svg>
+          </div>
+          <div v-else-if="previewFailed" role="alert">미리보기를 불러오지 못했습니다. 새로고침을 눌러 다시 시도하세요.</div>
           <div v-else-if="previewContent" class="preview-document" :class="{ light: invert && isDark, 'theseed-dark-mode': invert ? !isDark : isDark }"
             :style="{ width: devices[device].width, height: devices[device].height }">
             <WikiContent v-bind="previewContent"/>
@@ -241,7 +244,7 @@
             <svg class="toolbar-icon spinning" :viewBox="iconOf('spinner').viewBox" aria-hidden="true"><path :d="iconOf('spinner').path"/></svg>
             갱신중
           </div>
-          <div v-if="refreshed" class="toolbar-group toolbar-group-right">
+          <div v-if="refreshed" class="preview-time">
             <span>마지막 갱신: <LocalDate relative :date="refreshed"/></span>
           </div>
         </div>
@@ -947,6 +950,13 @@ export default {
   background: #5c5c5c;
 }
 
+.thetree-monaco .toolbar-group:not(.toolbar-group-right):last-child {
+  margin: 0;
+  padding: 0;
+}
+
+.thetree-monaco .toolbar-group:not(.toolbar-group-right):last-child::before { display: none }
+
 .thetree-monaco .toolbar-group-right {
   justify-content: flex-end;
   margin: 0 0 0 auto;
@@ -1052,8 +1062,9 @@ export default {
   box-sizing: border-box;
   min-width: 0;
   width: auto !important;
+  max-width: calc(100% - .5rem);
   height: auto !important;
-  margin: .125rem .25rem;
+  margin: .125rem .25rem !important;
   padding: .2rem .75rem !important;
   border: 0;
   border-radius: .25rem;
@@ -1084,6 +1095,8 @@ export default {
 }
 
 .thetree-monaco .editor-popover > strong {
+  margin: 0;
+  line-height: 1.5;
   padding: .1rem 2rem .1rem .5rem;
   font-size: .8rem;
   font-weight: 600;
@@ -1207,7 +1220,24 @@ export default {
   color-scheme: dark;
 }
 .thetree-monaco .statusbar.preview-status { font-family: inherit }
-.preview-status .toolbar-group-right { font-family: monospace }
+.preview-status strong { font-weight: 600 }
+.preview-time {
+  flex: 1 1 max-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  text-align: right;
+}
+.preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+.thetree-monaco .preview-status .spinning {
+  width: .85rem;
+  margin: 0 .25rem -.15rem 0;
+}
 .thetree-monaco .device-button {
   height: auto;
   gap: .3rem;
