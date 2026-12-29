@@ -29,11 +29,11 @@ export default {
       refreshed: '',
       device: 0,
       devices: [
-        {name: 'Default'},
-        {name: 'iPhone SE', width: '375px', height: '667px'},
-        {name: 'iPhone 15', width: '393px', height: '852px'},
-        {name: 'iPhone 15 Pro Max', width: '430px', height: '932px'},
-        {name: 'iPad Mini', width: '768px', height: '1024px'}
+        {name: 'Default', icon: 'desktop'},
+        {name: 'iPhone SE', icon: 'mobile-screen-button', width: '375px', height: '667px'},
+        {name: 'iPhone 15', icon: 'mobile-screen-button', width: '393px', height: '852px'},
+        {name: 'iPhone 15 Pro Max', icon: 'mobile-screen-button', width: '430px', height: '932px'},
+        {name: 'iPad Mini', icon: 'tablet-screen-button', width: '768px', height: '1024px'}
       ]
     }
   },
@@ -215,7 +215,7 @@ export default {
         })
         if(controller.signal.aborted) return
         if(typeof result?.contentHtml !== 'string') throw Error('preview')
-        this.refreshed = new Date().toLocaleTimeString('ko-KR')
+        this.refreshed = Math.floor(Date.now() / 1000)
         this.previewContent = {content: result.contentHtml, categories: result.categories ?? []}
       } catch {
         if(!controller.signal.aborted) this.previewFailed = true
