@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describeInsertion } from '../namu/toolbar/insert.js'
 import { DESCRIBERS, MENUS, TOOLBAR_GROUPS } from '../namu/toolbar/actions.js'
 import { CHEVRON_PATH, ICONS } from '../namu/toolbar/icons.js'
-import { registerProviders } from '../namu/vs/languages/providers.js'
+import { registerProviders, includeParameters, useDocumentLookup } from '../namu/vs/languages/providers.js'
 import {
   DRAFT_SAVE_DEBOUNCE,
   buildDraft,
@@ -455,4 +455,37 @@ test('Table flags, transparent colors and wiki anchors', () => {
   assert.equal(index.markers.length, 1)
   assert.match(index.markers[0].message, /notacolor/)
   assert.match(layoutSource, /\.preview-switch input:checked \+ span \{ background: #FF8309\b/)
+})
+
+test('Include parameter completion and insertion', async () => {
+  const names = includeParameters('@학교명@ @지역=서울@ @학교명@ @표시-색@\n## @주석@\n\\@문자@')
+  assert.deepEqual(names, ['학교명', '지역', '표시-색'])
+  let completion, line
+  const languages = new Proxy({CompletionItemKind: {Property: 9}, CompletionItemInsertTextRule: {}}, {
+    get(target, key) {
+      if(key === 'registerCompletionItemProvider') return (_, value) => { completion = value }
+      return key.startsWith('register') ? () => {} : target[key]
+    }
+  })
+  class Range {
+    constructor(row, startColumn) { this.startColumn = startColumn }
+  }
+  registerProviders({Range, languages, editor: {onDidCreateModel() {}}})
+  assert.ok(completion.triggerCharacters.includes(','))
+  const model = {getLineContent: () => line, onWillDispose() {}}
+  const queries = []
+  useDocumentLookup(model, null, async title => { queries.push(title); return names })
+  async function suggest(text) {
+    line = text + ')]'
+    const list = await completion.provideCompletionItems(model, {lineNumber: 1, column: text.length + 1})
+    return list?.suggestions.map(item => item.insertText) ?? []
+  }
+  assert.deepEqual(await suggest('[include(틀:학교,'), ['학교명=', '지역=', '표시-색='])
+  assert.deepEqual(await suggest('[include(틀:학교, 학교명=양정, 지'), ['지역='])
+  assert.deepEqual(await suggest('[include(틀:A\\,B, 지역=서울\\,목동, '), ['학교명=', '표시-색='])
+  assert.deepEqual(await suggest('[include(틀:학교, 지역='), [])
+  assert.deepEqual(await suggest('[include(틀:학교)] 문장,'), [])
+  assert.deepEqual(queries, ['틀:학교', '틀:학교', '틀:A,B'])
+  const fields = {type: 'include', href: '틀:학교', params: [{key: names[0], value: '양정'}]}
+  assert.equal(describeInsertion('macro', fields).text, '[include(틀:학교, 학교명=양정)]')
 })

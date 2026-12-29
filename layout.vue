@@ -104,7 +104,7 @@
                   @click.stop
                 >
                   <InsertForm v-if="button.menu !== 'size'" :menu="button.menu" :selected="selectedText"
-                    @insert="applyInsertion"/>
+                    :lookup-parameters="lookupIncludeParameters" @insert="applyInsertion"/>
                   <template v-else>
                     <button
                       v-for="item in menuItems(button.menu)"
@@ -260,7 +260,7 @@ import LocalDate from '@/components/localDate'
 import preview from './namu/editor/preview'
 import InsertForm from './namu/toolbar/InsertForm.vue'
 import namumarkRegister, { isParagraphLine } from './namu/vs/languages/namumark'
-import { useDocumentLookup } from './namu/vs/languages/providers'
+import { useDocumentLookup, includeParameters } from './namu/vs/languages/providers'
 import { QuickAccess } from './namu/toolbar/quickaccess'
 import { BRACKETS, DESCRIBERS, MENUS, TOOLBAR_GROUPS } from './namu/toolbar/actions'
 import { CHEVRON_PATH, iconOf } from './namu/toolbar/icons'
@@ -436,7 +436,7 @@ export default {
     }))
     this._pending = undefined
     this._ownsModel = true
-    useDocumentLookup(this.editor.getModel(), this.lookupDocuments)
+    useDocumentLookup(this.editor.getModel(), this.lookupDocuments, this.lookupIncludeParameters)
     if(this._unmounted) {
       this.disposeEditor()
       return
@@ -514,6 +514,22 @@ export default {
   },
   methods: {
     iconOf,
+    async lookupIncludeParameters(title, signal) {
+      if(!title || signal.aborted || this._unmounted) return []
+      const cached = this._includeParameters
+      if(cached?.title === title && cached.expires > Date.now()) return cached.names
+      try {
+        const result = await this.internalRequest(this.doc_action_link(title, 'raw'), {
+          signal, noProgress: true
+        })
+        if(signal.aborted || this._unmounted || typeof result?.data?.content !== 'string') return []
+        const names = includeParameters(result.data.content)
+        this._includeParameters = { title, names, expires: Date.now() + 30000 }
+        return names
+      } catch {
+        return []
+      }
+    },
     async lookupDocuments(query, token) {
       const controller = new AbortController()
       const listener = token.onCancellationRequested(() => controller.abort())

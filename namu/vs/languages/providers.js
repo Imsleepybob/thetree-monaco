@@ -103,8 +103,34 @@ function scan(model, monaco) {
 
 // 문단·색상·변수 정보를 모델 버전별로 한 번만 수집합니다.
 const lookups = new WeakMap()
-export function useDocumentLookup(model, lookup) {
-    lookups.set(model, lookup)
+export function includeParameters(source) {
+    const names = new Set()
+    for(const line of source.split(/\r?\n/)) {
+        if(/^\s*##(?!@)/.test(line)) continue
+        for(const match of line.matchAll(/(?<!\\)@([^@\s=,]+)(?:=[^@]+)?@/g)) {
+            names.add(match[1])
+        }
+    }
+    return [...names]
+}
+
+// 이스케이프된 쉼표는 문서명 또는 값에 포함됩니다.
+function includeContext(before) {
+    const start = before.toLowerCase().lastIndexOf('[include(')
+    if(start < 0 || before[start - 1] === '\\' || /^\s*##/.test(before)) return
+    const body = before.slice(start + 9)
+    if(body.includes(')]')) return
+    const parts = body.split(/(?<!\\),/)
+    if(parts.length < 2) return
+    const title = parts.shift().trim().replace(/\\,/g, ',')
+    const prefix = parts.pop().trimStart()
+    if(!title || /[=\]]/.test(prefix)) return
+    const used = new Set(parts.map(part => part.split('=')[0].replaceAll(' ', '')))
+    return {title, prefix, used}
+}
+
+export function useDocumentLookup(model, lookup, parameters) {
+    lookups.set(model, {lookup, parameters})
     model.onWillDispose(() => lookups.delete(model))
 }
 
@@ -159,7 +185,7 @@ export function registerProviders(monaco) {
         }
     })
     languages.registerCompletionItemProvider(language, {
-        triggerCharacters: [' ', '"', '@', '[', '*', '#', '!', '+', '-', '|', '&', '=', '(', ':'],
+        triggerCharacters: [',', ' ', '"', '@', '[', '*', '#', '!', '+', '-', '|', '&', '=', '(', ':'],
         async provideCompletionItems(model, {lineNumber, column}, context, token) {
             const before = model.getLineContent(lineNumber).slice(0, column - 1)
             const make = (part, items, kind, snippet = false) => ({
@@ -172,6 +198,25 @@ export function registerProviders(monaco) {
             })
             const kinds = languages.CompletionItemKind
             const snippet = languages.CompletionItemInsertTextRule.InsertAsSnippet
+            const include = includeContext(before)
+            if(include) {
+                const {title, prefix, used} = include
+                const controller = new AbortController()
+                const listener = token?.onCancellationRequested?.(() => controller.abort())
+                try {
+                    const names = await lookups.get(model)?.parameters?.(title, controller.signal)
+                    if(!names || token?.isCancellationRequested) return {suggestions: []}
+                    const available = names.filter(name => !used.has(name) && name.startsWith(prefix))
+                    const result = make(prefix, available, kinds.Property)
+                    const hasEquals = model.getLineContent(lineNumber)[column - 1] === '='
+                    for(const item of result.suggestions) {
+                        if(!hasEquals) item.insertText += '='
+                    }
+                    return result
+                } finally {
+                    listener?.dispose()
+                }
+            }
             const directive = /\{\{\{#!(\w*)$/.exec(before)
             if(directive) return make(directive[1], ['wiki', 'html', 'syntax', 'folding', 'latex', 'if', 'style'], kinds.Keyword)
             if(/\{\{\{[+-]$/.test(before)) {
@@ -221,7 +266,7 @@ export function registerProviders(monaco) {
             if(target) {
                 const query = target[1] ?? target[2]
                 if(!query || /^https?:\/\//i.test(query)) return {incomplete: true, suggestions: []}
-                const docs = await lookups.get(model)?.(query, token)
+                const docs = await lookups.get(model)?.lookup?.(query, token)
                 return {incomplete: true, ...make(query, docs ?? [], kinds.File)}
             }
             const cls = /\bclass\s*=\s*"[^"]*?([\w-]*)$/.exec(before)

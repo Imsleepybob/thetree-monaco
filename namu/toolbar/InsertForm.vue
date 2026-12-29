@@ -9,10 +9,14 @@
       <template v-if="fields.type === 'include'">
         <label class="field">문서명<input v-model.trim="fields.href" list="monaco-documents" form="monaco-insert" required></label>
         <div class="subheading">매개변수</div>
+        <div v-if="availableParameters.length" class="include-parameters" role="group" aria-label="사용 가능한 매개변수">
+          <button v-for="name in availableParameters" :key="name" type="button"
+            @click="addParameter(name)">{{ name }}</button>
+        </div>
         <div v-for="(param, index) in fields.params" :key="index" class="control-row">
           <input form="monaco-insert" v-model="param.key" placeholder="변수명" aria-label="변수명">
           <span>=</span>
-          <input form="monaco-insert" v-model="param.value" placeholder="값" aria-label="값">
+          <input form="monaco-insert" ref="parameterValues" v-model="param.value" placeholder="값" aria-label="값">
           <button type="button" @click="fields.params.splice(index, 1)">삭제</button>
         </div>
         <button type="button" @click="fields.params.push({key:'', value:''})">추가</button>
@@ -101,11 +105,11 @@ const size = [
 
 export default {
   mixins: [Common],
-  props: {menu: String, selected: String},
+  props: {menu: String, selected: String, lookupParameters: Function},
   emits: ['insert'],
   data() {
     return {
-      languages, macros, error: '', suggestions: [],
+      languages, macros, error: '', suggestions: [], parameterNames: [],
       fields: {
         enabled: {}, params: [], type: 'include', language: '', href: '', src: '',
         content: this.selected, widthUnit: 'px', heightUnit: 'px',
@@ -115,6 +119,10 @@ export default {
     }
   },
   computed: {
+    availableParameters() {
+      const used = new Set(this.fields.params.map(param => param.key.trim()))
+      return this.parameterNames.filter(name => !used.has(name))
+    },
     options() {
       switch(this.menu) {
         case 'hyperlink': return [
@@ -144,7 +152,16 @@ export default {
     query(value) {
       this.cancelSuggestions()
       this.suggestions = []
+      this.parameterNames = []
       if(!value || /^https?:\/\//i.test(value)) return
+      if(this.menu === 'macro' && this.fields.type === 'include' && this.lookupParameters) {
+        this._parameterTimer = setTimeout(async () => {
+          const controller = new AbortController()
+          this._parameterRequest = controller
+          const names = await this.lookupParameters(value, controller.signal)
+          if(!controller.signal.aborted && value === this.query) this.parameterNames = names
+        }, 500)
+      }
       this._timer = setTimeout(async () => {
         const controller = new AbortController()
         this._request = controller
@@ -165,7 +182,15 @@ export default {
     this.cancelSuggestions()
   },
   methods: {
+    addParameter(name) {
+      let index = this.fields.params.findIndex(param => !param.key && !param.value)
+      if(index === -1) index = this.fields.params.push({key: name, value: ''}) - 1
+      else this.fields.params[index].key = name
+      this.$nextTick(() => this.$refs.parameterValues?.[index]?.focus())
+    },
     cancelSuggestions() {
+      clearTimeout(this._parameterTimer)
+      this._parameterRequest?.abort()
       clearTimeout(this._timer)
       this._request?.abort()
     },
@@ -237,6 +262,21 @@ export default {
   --if-highlight: var(--laurel-ns-bg-color, #383b40);
   --if-highlight-text: var(--text-color, #e0e0e0);
   --if-select-arrow: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Cpath fill=%27%23434343%27 d=%27M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z%27/%3E%3C/svg%3E");
+}
+
+.include-parameters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  max-height: 8rem;
+  overflow: auto;
+}
+
+.insert-form .include-parameters button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .insert-form .field {
