@@ -34,13 +34,13 @@ function loadEditorComponent() {
     .replace(/export\s+const\s+SHORTCUTS/, 'const SHORTCUTS')
     .replace(/export\s+default\s*\{/, 'return {')
   const names = [
-    'markRaw', 'preview', 'InsertForm', 'namumarkRegister', 'isParagraphLine', 'useDocumentLookup',
+    'LocalDate', 'markRaw', 'preview', 'InsertForm', 'namumarkRegister', 'isParagraphLine', 'useDocumentLookup',
     'QuickAccess', 'BRACKETS', 'DESCRIBERS', 'MENUS', 'TOOLBAR_GROUPS', 'CHEVRON_PATH', 'iconOf',
     'DRAFT_SAVE_DEBOUNCE', 'buildDraft', 'clearDraft', 'evaluateDraft', 'getLocalStorage', 'hashContent',
     'readDraft', 'writeDraft'
   ]
   const values = [
-    value => value, {}, {}, () => {}, () => false, () => {},
+    {}, value => value, {}, {}, () => {}, () => false, () => {},
     class {}, {}, {}, {}, [], '', () => '',
     DRAFT_SAVE_DEBOUNCE, buildDraft, clearDraft, evaluateDraft, getLocalStorage, hashContent,
     readDraft, writeDraft
@@ -417,4 +417,42 @@ test('Preview mixin syncs editor choice and preview state', () => {
   assert.ok(previewSource.includes('normalizeEditorChoice(value)'))
   assert.ok(previewSource.includes('persistEditorChoice(value)'))
   assert.ok(previewSource.includes("this.$store.state.localConfigSetValue?.('laurel.default_editor', value)"))
+})
+
+test('Table flags, transparent colors and wiki anchors', () => {
+  const source = fs.readFileSync(path.join(root, 'namu/vs/languages/namumark.js'), 'utf8')
+    .replace(/^import .*$/gm, '')
+    .replace('export default function(monaco)', 'function register(monaco)')
+    .replaceAll('export ', '')
+  const location = {origin: 'https://example.org', pathname: '/edit/Test'}
+  const register = new Function('window', 'registerProviders', 'registerEmbedded', source + '\nreturn register')
+  let links, rules
+  const languages = {
+    register() {}, setLanguageConfiguration() {}, registerFoldingRangeProvider() {},
+    registerLinkProvider(_, provider) { links = provider },
+    setMonarchTokensProvider(_, definition) { rules = definition.tokenizer.root }
+  }
+  class Range {}
+  register({location}, () => {}, () => {})({languages, Range})
+  for(const flag of ['<nopad>', '<keepall>', '<table sortable>']) {
+    const rule = rules.find(([re]) => re.test(flag) && re.exec(flag)[0] === flag)
+    assert.equal(rule[1][1], 'attribute.name')
+  }
+  const line = '[[문서#앵커|표시]] [[#local]] [[C\\#]] [[:파일:A#B]] [[https://a.test/#x]] [[https://b.test/#y]]'
+  const result = links.provideLinks({getLineCount: () => 1, getLineContent: () => line})
+  assert.deepEqual(result.links.map(link => decodeURI(link.url)), [
+    'https://example.org/w/문서#앵커', 'https://example.org/w/Test#local',
+    'https://example.org/w/C%23', 'https://example.org/w/파일%3AA#B',
+    'https://a.test/#x', 'https://b.test/#y'
+  ])
+  const providerSource = fs.readFileSync(path.join(root, 'namu/vs/languages/providers.js'), 'utf8')
+  const scan = new Function(providerSource.replaceAll('export ', '') + '\nreturn scan')()
+  const lines = ['||<nopad><bgcolor=transparent><rowcolor = Transparent,#fff> 예시 ||',
+    '[[파일:A|bgcolor=transparent]]', '||<tablebordercolor=notacolor> 오류 ||']
+  const index = scan({getLineCount: () => lines.length, getLineContent: n => lines[n - 1]},
+    {Range, MarkerSeverity: {Warning: 4}})
+  assert.deepEqual(index.colors.map(item => item.color.alpha), [0, 0, 1, 0])
+  assert.equal(index.markers.length, 1)
+  assert.match(index.markers[0].message, /notacolor/)
+  assert.match(layoutSource, /\.preview-switch input:checked \+ span \{ background: #FF8309\b/)
 })

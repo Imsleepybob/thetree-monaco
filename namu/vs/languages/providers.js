@@ -4,16 +4,17 @@ const fileOptions = {
     theme: ['light', 'dark'], 'border-radius': 'number', rendering: ['pixelated'],
     'object-fit': ['fill', 'contain', 'cover', 'none', 'scale-down']
 }
-const colorNames = 'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen'.split(' ')
+const colorNames = 'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat white whitesmoke yellow yellowgreen'.split(' ')
 const names = new Map()
 let canvas
 
 function colorOf(value) {
     let hex = value.replace(/^#/, '').toLowerCase()
+    if(hex === 'transparent') return {red: 0, green: 0, blue: 0, alpha: 0}
     if(/^[a-f\d]{3}$/.test(hex)) hex = hex.replace(/./g, '$&$&')
     if(!/^(?:[a-f\d]{6}|[a-f\d]{8})$/.test(hex)) {
         if(!/^[a-z]+$/.test(hex) || !globalThis.CSS?.supports('color', hex)
-            || /^(inherit|initial|unset|revert|currentcolor|transparent)$/.test(hex)) return
+            || /^(inherit|initial|unset|revert|currentcolor)$/.test(hex)) return
         canvas ??= document.createElement('canvas').getContext('2d')
         canvas.fillStyle = hex
         if(!/^#[a-f\d]{6}$/i.test(canvas.fillStyle)) return
@@ -80,7 +81,7 @@ function scan(model, monaco) {
         for(const cell of source.matchAll(/\|\|((?:<[^<>]*>)+)/g)) {
             for(const attr of cell[1].matchAll(/<([^<>]*)>/g)) {
                 const offset = cell.index + 3 + attr.index
-                const [key, value] = attr[1].split('=')
+                const [key, value] = attr[1].split('=').map(part => part.trim())
                 const location = range(n, offset, attr[1].length)
                 if(/^table ?align$/i.test(key) && !/^(left|center|right)$/i.test(value))
                     warn(location, '표 정렬은 left, center, right 중 하나를 지정하세요.')
@@ -90,7 +91,7 @@ function scan(model, monaco) {
                 if(explicit && values.split(',').length > 2) warn(location, '색상은 최대 두 개까지 지정할 수 있습니다.')
                 for(const item of values.matchAll(/[^,\s]+/g)) {
                     const color = colorOf(item[0])
-                    const start = offset + (explicit ? key.length + 1 : 0) + item.index
+                    const start = offset + (explicit ? attr[1].indexOf(value, attr[1].indexOf('=') + 1) : 0) + item.index
                     if(color) colors.push({color, range: range(n, start, item[0].length)})
                     else if(explicit) warn(location, '잘못된 색상 값입니다. ' + item[0])
                 }
@@ -146,6 +147,12 @@ export function registerProviders(monaco) {
                 .map(v => Math.round(255 * v).toString(16).padStart(2, '0')).join('')
             const line = model.getLineContent(range.startLineNumber)
             const prefix = line[range.startColumn - 2] === '#' ? '' : '#'
+            // 투명도 변경 시 불투명한 색으로 덮어쓰지 않습니다.
+            if(color.alpha < 1) {
+                const alpha = Math.round(color.alpha * 255).toString(16).padStart(2, '0')
+                const rgba = {label: prefix + hex + alpha}
+                return alpha === '00' && hex === '000000' ? [{label: 'transparent'}, rgba] : [rgba]
+            }
             const choices = [{label: prefix + hex}]
             if(names.has(hex)) choices.push({label: names.get(hex)})
             return choices

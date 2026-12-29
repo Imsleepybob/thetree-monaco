@@ -95,6 +95,15 @@ export function computeFoldingRanges(model, maxRanges = 5000) {
     return ranges.slice(0, maxRanges)
 }
 
+// 이스케이프하지 않은 첫 #만 문서명과 앵커의 경계로 사용합니다.
+function wikiUrl(target) {
+    const {origin, pathname} = window.location
+    const [, title, anchor] = /^((?:\\.|[^#\\])*)(?:#(.*))?$/.exec(target) ?? [null, target]
+    const encode = part => encodeURIComponent(part.replace(/\\(.)/g, '$1'))
+    const path = title ? '/w/' + encode(title) : pathname.replace(/^\/edit\//, '/w/')
+    return origin + path + (anchor === undefined ? '' : '#' + encode(anchor))
+}
+
 const registered = new WeakSet()
 
 export default function(monaco) {
@@ -151,7 +160,7 @@ export default function(monaco) {
             for(LineIndex = 1;LineIndex <= LineCount;LineIndex++) {
                 let LineContent = TextModel.getLineContent(LineIndex);
                 let LineWikiRegExp = /(\[\[)((?:\\.|[^\]\|])+)|(\[(include|youtube|nicovideo|kakaotv|navertv|vimeo)\()((?:\\.|[^,])+?)(?:,.*?)?\)\]/g;
-                let URIRegExp = /(\w+)\:\/\/(?:www\.)?([^\s\|\]\'\"]+)/g;
+                const URIRegExp = /^(\w+)\:\/\/(?:www\.)?([^\s\|\]\'\"]+)/;
                 let LineWiki;
                 while(null != (LineWiki = LineWikiRegExp.exec(LineContent))) {
                     let range, tooltip, url;
@@ -212,28 +221,16 @@ export default function(monaco) {
                                 url = LineURI[0];
                             }
                             else {
-                                if(LineWiki[2].length>1 && LineWiki[2].match(/^:(파일|분류):/)) {
-                                    let WikiName = LineWiki[2].substr(1);
-                                    range = new monaco.Range(
-                                        LineIndex,
-                                        LineWiki.index+1+LineWiki[1].length+1,
-                                        LineIndex,
-                                        LineWiki.index+1+LineWiki[0].length
-                                    );
-                                    tooltip = WikiName;
-                                    url = window.location.protocol + '//' + window.location.host + '/w/' + encodeURIComponent(WikiName);
-                                }
-                                else {
-                                    let WikiName = LineWiki[2].replace(/\\(.)/, '$1');
-                                    range = new monaco.Range(
-                                        LineIndex,
-                                        LineWiki.index+1+LineWiki[1].length,
-                                        LineIndex,
-                                        LineWiki.index+1+LineWiki[0].length
-                                    );
-                                    tooltip = WikiName;
-                                    url = window.location.protocol + '//' + window.location.host + '/w/' + encodeURIComponent(WikiName);
-                                }
+                                const skip = /^:(파일|분류):/.test(LineWiki[2]) ? 1 : 0;
+                                const target = LineWiki[2].slice(skip);
+                                range = new monaco.Range(
+                                    LineIndex,
+                                    LineWiki.index + 1 + LineWiki[1].length + skip,
+                                    LineIndex,
+                                    LineWiki.index + 1 + LineWiki[0].length
+                                );
+                                tooltip = target.replace(/\\(.)/g, '$1');
+                                url = wikiUrl(target);
                             }
                     }
 
@@ -272,6 +269,8 @@ export default function(monaco) {
                 [/^\s*-{4,9}\s*$/, 'meta.separator'],
 
                 [/\|\|/, 'keyword.table'],
+                [/(<)((?:table ?|row|col)?(?:keepall|nopad|sortable|thead))(>)/i,
+                    ['keyword.table', 'attribute.name', 'keyword.table']],
                 [/(<)((?:table ?|row|col)?(?:bgcolor|color|width|height|align|bordercolor|class|keepall|nopad|sortable|thead|rowif))(\s*=\s*)([^>]*)(>)/i,
                     ['keyword.table', 'attribute.name', 'delimiter', 'attribute.value', 'keyword.table']],
                 [/@[\w\u00c0-\uffff]+@/, 'variable'],
@@ -303,7 +302,7 @@ export default function(monaco) {
                     }
                 }],
                 [/(\{{3})(\+|\-)([0-9]+)/, ['keyword', 'delimiter', {token: 'attribute.value', next: '@codeWiki', bracket: '@open'}]],
-                [/(\{{3})(#)(aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgray|darkgreen|darkgrey|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategray|darkslategrey|darkturquoise|darkviolet|deeppink|deepskyblue|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gray|green|greenyellow|grey|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgray|lightgreen|lightgrey|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategray|lightslategrey|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen|[0-9a-f]{3}|[0-9a-f]{6})(\s)/, ['keyword', 'attribute.value', {token: 'attribute.value', next: '@codeWiki.$3', bracket: '@open'}, 'white']],
+                [/(\{{3})(#)(transparent|aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgray|darkgreen|darkgrey|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategray|darkslategrey|darkturquoise|darkviolet|deeppink|deepskyblue|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gray|green|greenyellow|grey|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgray|lightgreen|lightgrey|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategray|lightslategrey|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen|[0-9a-f]{3}|[0-9a-f]{6})(\s)/, ['keyword', 'attribute.value', {token: 'attribute.value', next: '@codeWiki.$3', bracket: '@open'}, 'white']],
                 [/\{{3}/, {token: 'keyword', next: '@code', bracket: '@open'}],
                 [/\}{3}/, {token: 'keyword', bracket: '@close'}],
 

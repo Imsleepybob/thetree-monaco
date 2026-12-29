@@ -1185,7 +1185,7 @@ export default {
   border-radius: 50%;
   background: white;
 }
-.preview-switch input:checked + span { background: var(--brand-color, #00a495) }
+.preview-switch input:checked + span { background: #FF8309 }
 .preview-switch input:checked + span::before { transform: translateX(1em) }
 .preview-switch input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px }
 .thetree-monaco .param-list { width: min(22rem, calc(100vw - 2rem)); padding: .5rem; gap: .5rem }
