@@ -396,6 +396,7 @@ export default {
     this._documentKeydown = null
   },
   async mounted() {
+    const { observeEditorLanguage } = await import('./namu/editor/korean')
     const monaco = await import('monaco-editor')
     if(this._unmounted) return
 
@@ -471,6 +472,7 @@ export default {
     }
 
     this.contentDisposables = [
+      observeEditorLanguage(this.$refs.div.parentElement),
       this.editor.onDidChangeModelContent(() => {
         clearTimeout(this.statsTimer)
         this.statsTimer = setTimeout(() => {
